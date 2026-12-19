@@ -1,0 +1,18 @@
+{{ define "main" }}
+{{- /* Long pages get a list of their sections; short ones don't need one.
+       Beside the text where there is room, and under the opening
+       paragraph where there is not, so a page opens on what it says. */ -}}
+{{- if partial "has-toc.html" . -}}
+{{- $nav := replace .TableOfContents ` id="TableOfContents"` "" -}}
+{{- $toc := printf `<details class="toc" open><summary>On this page</summary>%s</details>` $nav -}}
+{{ replace .Content "<h2" (print $toc "<h2") 1 | safeHTML }}
+{{- else -}}
+{{ .Content }}
+{{- end }}
+{{ partial "pager.html" . }}
+{{ end }}
+{{ define "rail" }}
+{{- if partial "has-toc.html" . }}
+<aside class="rail"><div class="rail-head">On this page</div>{{ .TableOfContents }}</aside>
+{{- end }}
+{{ end }}

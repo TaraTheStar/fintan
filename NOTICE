@@ -1,0 +1,17 @@
+fintan
+Copyright the fintan authors.
+
+This product is licensed under the GNU Affero General Public License v3.0
+or later (AGPL-3.0-or-later). See the LICENSE file for the full text.
+
+The binary contains the work of others, each under its own licence:
+
+  * the Go standard library and the modules go.mod names;
+  * the page's libraries: Svelte, marked and DOMPurify, which is used under
+    the Apache License, Version 2.0;
+  * the typefaces Lora and JetBrains Mono, under the SIL Open Font License,
+    Version 1.1.
+
+Every one of them, with the text of its licence, is in THIRD-PARTY.txt
+beside the binary in a release. "make third-party" writes it for a build of
+your own.

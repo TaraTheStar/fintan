@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package tools
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/TaraTheStar/fintan/internal/bank"
+)
+
+// The two memory tools are the model's whole reach into memory, and both go
+// through the conversation's bank set, never a bare database handle. What
+// that buys is the property banks exist for: a conversation recalls exactly
+// what its persona binds and captures into exactly one bank, with no query
+// anywhere that could span the wall between personas or between people.
+//
+// Both tools are also careful to make the *absence* of memory legible rather
+// than silent. A session with no binding must read as "I have no memory here",
+// never as "I looked and found nothing" — an agent that cannot tell memoryless
+// from disconnected will confidently invent continuity.
+
+// RememberTool presses a record into the session's write bank.
+type RememberTool struct{}
+
+func (RememberTool) Name() string { return "remember" }
+func (RememberTool) Description() string {
+	return "Save a fact to memory so it survives this conversation. Use for things worth keeping: decisions, preferences, findings. " +
+		"With kind \"working\", save something you found out by doing the work, about a tool, a site or a method: " +
+		"its title is then shown to you at the start of every later turn, so make the title the finding itself."
+}
+func (RememberTool) Parameters() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"title": map[string]any{"type": "string", "description": "One-line summary"},
+			"body":  map[string]any{"type": "string", "description": "The full fact"},
+			"kind": map[string]any{
+				"type":        "string",
+				"enum":        []string{"note", bank.KindWorking},
+				"description": fmt.Sprintf("note (default) for what you know about your person and what was decided; working for what you learned about how things work, whose title may be up to %d bytes", MaxWorkingTitle),
+			},
+		},
+		"required": []string{"title"},
+	}
+}
+
+func (RememberTool) Run(ctx context.Context, args map[string]any, tc *Context) (Result, error) {
+	title, err := strArg(args, "title")
+	if err != nil {
+		return Result{}, err
+	}
+	body, _ := args["body"].(string)
+	// A record is read back into later conversations, so its size is paid
+	// again each time. One that is too large is refused rather than cut:
+	// half a fact, silently, is worse than being asked to say it shorter.
+	if len(title) > MaxMemoryTitle || len(body) > MaxMemoryBody {
+		return Result{LLMOutput: fmt.Sprintf("Not saved: that is too long to remember (title up to %d bytes, body up to %d). Say it more briefly.", MaxMemoryTitle, MaxMemoryBody)}, nil
+	}
+	kind, _ := args["kind"].(string)
+	switch kind {
+	case "":
+		kind = "note"
+	case "note":
+	case bank.KindWorking:
+		// These titles ride every later turn, so each is held shorter than
+		// a title that is only ever found by searching.
+		if len(title) > MaxWorkingTitle {
+			return Result{LLMOutput: fmt.Sprintf("Not saved: the title of a working note is shown to you every turn and may be up to %d bytes. Put the finding in fewer words and the rest in the body.", MaxWorkingTitle)}, nil
+		}
+	default:
+		return Result{}, fmt.Errorf("kind must be \"note\" or %q, not %q", bank.KindWorking, kind)
+	}
+	if tc == nil || !tc.Banks.CanWrite() {
+		// Not an error: a conversation with nowhere to write is a designed
+		// state. Say so plainly so the model stops trying rather than
+		// retrying.
+		return Result{LLMOutput: "This session has no memory to write to; nothing was kept."}, nil
+	}
+	id, err := tc.Banks.Add(bank.Record{
+		Kind:          kind,
+		Title:         title,
+		Body:          body,
+		OriginSession: tc.Origin,
+	})
+	if err != nil {
+		return Result{}, fmt.Errorf("keep a record: %w", err)
+	}
+	// The answer does not name the store. The model has one memory to write
+	// to and no use for what it is called on disk.
+	return Result{LLMOutput: fmt.Sprintf("Saved (record %d).", id)}, nil
+}
+
+// The bounds on one remembered record.
+const (
+	MaxMemoryTitle = 200
+	MaxMemoryBody  = 4000
+	// MaxWorkingTitle bounds the title of a working note, which is the part
+	// of it listed to its persona on every turn.
+	MaxWorkingTitle = 100
+)
+
+// RecallTool searches every bank this session may read.
+type RecallTool struct{}
+
+func (RecallTool) Name() string { return "recall" }
+func (RecallTool) Description() string {
+	return "Search memory for previously recorded facts. Returns the best matches, or with order \"newest\" the most recent matches."
+}
+func (RecallTool) Parameters() map[string]any {
+	return map[string]any{
+		"type": "object",
+		"properties": map[string]any{
+			"query": map[string]any{"type": "string", "description": "What to search for"},
+			"limit": map[string]any{"type": "integer", "description": "Max results (default 10)"},
+			"order": map[string]any{
+				"type":        "string",
+				"enum":        []string{"relevance", "newest"},
+				"description": "relevance (default) ranks the best matches first; newest returns matches most-recent first, for finding the latest of a series of records",
+			},
+		},
+		"required": []string{"query"},
+	}
+}
+
+// maxRecall bounds how many records one recall returns.
+const maxRecall = 50
+
+func (RecallTool) Run(ctx context.Context, args map[string]any, tc *Context) (Result, error) {
+	query, err := strArg(args, "query")
+	if err != nil {
+		return Result{}, err
+	}
+	limit := 10
+	if f, ok := args["limit"].(float64); ok && f > 0 {
+		// Capped, so one call cannot pull a whole memory into the context.
+		limit = int(min(f, maxRecall))
+	}
+	if tc == nil || !tc.Banks.CanRead() {
+		return Result{LLMOutput: "This session has no memory bound; there is nothing to search."}, nil
+	}
+	var records []bank.Record
+	switch order, _ := args["order"].(string); order {
+	case "", "relevance":
+		records, err = tc.Banks.Recall(query, limit)
+	case "newest":
+		records, err = tc.Banks.RecallNewest(query, limit)
+	default:
+		return Result{}, fmt.Errorf("order must be \"relevance\" or \"newest\", not %q", order)
+	}
+	if err != nil {
+		return Result{}, fmt.Errorf("search memory: %w", err)
+	}
+	if len(records) == 0 {
+		return Result{LLMOutput: "Nothing in memory matches."}, nil
+	}
+	// Name the bank on each line only when more than one is readable. With a
+	// single bank it is noise on every result; with several it is the
+	// difference between two facts the model must not conflate.
+	label := len(tc.Banks.Readable()) > 1
+	var b strings.Builder
+	for _, r := range records {
+		fmt.Fprintf(&b, "[%s] %s (%s", kindLabel(r.Kind), r.Title, r.CreatedAt.Format("2006-01-02"))
+		if label {
+			fmt.Fprintf(&b, ", %s", r.Bank)
+		}
+		b.WriteString(")\n")
+		if r.Body != "" {
+			fmt.Fprintf(&b, "  %s\n", firstLines(r.Body, 3))
+		}
+		if r.URL != "" {
+			fmt.Fprintf(&b, "  %s\n", r.URL)
+		}
+	}
+	return Result{LLMOutput: b.String()}, nil
+}
+
+// kindLabel names a record's kind as the recall line shows it: a note, a
+// working note, or whatever else is stored, since the bank is the authority
+// on what kinds exist.
+func kindLabel(kind string) string {
+	return kind
+}
+
+func firstLines(s string, n int) string {
+	lines := strings.Split(s, "\n")
+	if len(lines) > n {
+		lines = append(lines[:n], "…")
+	}
+	return strings.Join(lines, "\n  ")
+}

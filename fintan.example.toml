@@ -1,0 +1,122 @@
+# fintan's configuration. Everything here is the operator's; what people on
+# the box can change lives in the box, not in this file.
+#
+# Run with:  fintan serve -config /etc/fintan/fintan.toml
+
+# Where the box keeps everything: box.db, and one directory per person.
+# Default: $XDG_DATA_HOME/fintan
+data_dir = "/var/lib/fintan"
+
+# Leave the whole [server] section out to try fintan on the machine it runs
+# on: it then listens on 127.0.0.1:8377 only, at http://localhost:8377, and
+# needs no certificate. A browser allows passkeys there. Nothing else on the
+# network can reach it. A box started that way cannot later be given a name
+# without everybody joining again, since passkeys are bound to the address.
+[server]
+listen = ":443"
+
+# The address people type. Passkeys are bound to its host, so it must be the
+# name the certificate is for, and it must not change once people have
+# joined: every passkey would stop working.
+origin = "https://fintan.example.org"
+
+# A certificate and key in PEM. fintan does not issue or renew them; point
+# it at the files your ACME client keeps current. They are re-read when they
+# change, without a restart. Plain HTTP is served only at localhost.
+cert = "/etc/fintan/fullchain.pem"
+key = "/etc/fintan/privkey.pem"
+
+[model]
+# One model for the whole box: an OpenAI-compatible endpoint.
+endpoint = "http://localhost:8080/v1"
+model = "default"
+
+# What the page calls the model. Left out, it is called by its name.
+# label = "Default"
+
+# A file holding the API key, if the endpoint wants one. The key itself
+# never goes in this file.
+# api_key_file = "/etc/fintan/model.key"
+
+# The model's context window in tokens. With it set, a long conversation is
+# condensed before it outgrows the window; without it, it eventually stops.
+context_window = 32000
+
+# How full the window is, in percent, when the older parts are condensed.
+# Left out, that is as late as the window allows. Earlier keeps answers
+# quick on a small machine and leaves a large model well inside the range
+# it reads reliably.
+# compact_at = 40
+
+# The most tokens one reply may run to. Left out, the endpoint decides.
+# max_tokens = 4096
+
+# Whether the model can see. With it set, people can send pictures with what
+# they say. Set it only for a model that takes images as well as text: the
+# endpoint does not say, and one that cannot see refuses or ignores them.
+# images = true
+
+# More models at the same endpoint, which people may choose for a
+# conversation in place of the one under [model]. The endpoint does not say
+# how large each window is, so each is written here, and each has a
+# compact_at and an images of its own: those under [model] are not used for
+# them. A restricted model is the operator's alone until the operator offers
+# it to a person, on the People page. The model under [model] is the default: every new
+# conversation and every task uses it, so it cannot be restricted.
+# [[models]]
+# model = "another-model"
+# label = "Another"            # what the page calls it; the name if left out
+# context_window = 32768
+# compact_at = 80
+# images = true
+# restricted = true
+
+# Web search is optional. Without this section personas can fetch a page
+# they are given the address of, and cannot search.
+# [search]
+# searxng = "https://search.internal.example"
+# ca_file = "/etc/fintan/search-ca.pem"   # if it is behind a private authority
+
+# Running code is optional. Without this section nobody on the box can run
+# any. With it, a persona of somebody you have given containers, on the
+# People page, can run commands in a container kept for the conversation.
+# Nothing runs outside a container. It needs podman, run without root by the
+# account fintan runs as, and that account's range of subordinate users
+# (/etc/subuid): each person given containers takes 4096 of them, so the
+# usual 65536 is room for sixteen people.
+# [containers]
+# Whoever runs podman can put any file of their account's in a container, so
+# it is better run by another account than the one fintan runs as. That
+# account runs `fintan containers` with this same file, and has the podman
+# and the subordinate users described above; fintan's own account then needs
+# neither. `socket` is where it is asked, in a directory of its own, and
+# `asked_by` is the account fintan runs as, the only one it answers. Both
+# accounts have to be able to read this file, and data_dir has to be set in
+# it. Left out, fintan runs podman itself.
+# socket = "/run/fintan-containers/ask"
+# asked_by = "fintan"
+# One image for everyone. It is pulled the first time it is used. A
+# container keeps the image it was made from, since its files were written
+# on top of it: a change here is for containers made afterwards.
+# image = "docker.io/library/alpine:3"
+# What one container may use. These are the defaults. A change reaches each
+# container the next time it is started.
+# memory = "1g"
+# processes = 256
+# cpus = 2
+# How much one container may have written before its next command is
+# refused. It is checked between commands and cannot stop a single one.
+# disk = "2g"
+# How much one person's kept directory may hold, the files that are there
+# in each of their conversations. Checked the same way.
+# kept = "2g"
+# command_timeout = "10m"
+# How long a container sits unused before its processes are stopped. Its
+# files are kept until the conversation ends, or until neither it nor the
+# container has been touched for 30 days.
+# idle = "10m"
+# How many containers may run at once, everyone's together. The limits above
+# are each container's own, so this is what decides how much of the machine
+# is left for the models. One more than this stops the one that has been idle
+# longest, keeping its files, or waits when all are in use.
+# at_once = 4

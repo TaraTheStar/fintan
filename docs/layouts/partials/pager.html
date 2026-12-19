@@ -1,0 +1,12 @@
+{{- /* The page before and the page after, in the order of the menu, so
+       the foot of a page leads somewhere. */ -}}
+{{- $all := slice (dict "name" "Home" "url" site.Home.RelPermalink) -}}
+{{- range site.Menus.main }}{{ $all = $all | append (dict "name" .Name "url" .URL) }}{{ end -}}
+{{- $at := -1 -}}
+{{- range $i, $e := $all }}{{ if eq $e.url $.RelPermalink }}{{ $at = $i }}{{ end }}{{ end -}}
+{{- if ge $at 0 }}
+<nav class="pager">
+  {{- with and (gt $at 0) (index $all (sub $at 1)) }}<a class="prev" href="{{ .url }}"><span>← Before</span>{{ .name }}</a>{{ end }}
+  {{- with and (lt (add $at 1) (len $all)) (index $all (add $at 1)) }}<a class="next" href="{{ .url }}"><span>Next →</span>{{ .name }}</a>{{ end }}
+</nav>
+{{- end }}

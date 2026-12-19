@@ -1,0 +1,373 @@
+/* Suite palette: paper and gold are shared; this project's hue is 288. */
+:root {
+  --bg: hsl(288 30% 9%); --bg-side: hsl(288 26% 11.5%); --bg-raised: hsl(288 24% 14%);
+  --line: hsl(288 20% 22%);
+  --fg: hsl(288 18% 90%); --fg-dim: hsl(288 12% 64%);
+  --accent: hsl(288 45% 75%); --accent-ink: hsl(288 30% 9%);
+  --gold: #c9a55c;
+  --ok: #9fd8b0; --warn: #e0c070; --bad: #e59a9a;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='280'><g fill='%23d6a9df'><circle cx='24' cy='41' r='1' opacity='.22'/><circle cx='131' cy='19' r='.8' opacity='.16'/><circle cx='217' cy='70' r='1.1' opacity='.2'/><circle cx='75' cy='112' r='.7' opacity='.14'/><circle cx='183' cy='151' r='1' opacity='.18'/><circle cx='39' cy='203' r='.9' opacity='.16'/><circle cx='246' cy='229' r='.8' opacity='.2'/><circle cx='118' cy='254' r='1' opacity='.14'/></g></svg>");
+  color-scheme: dark;
+}
+/* Light arrives with a system that asks for it, unless the person chose
+   dark here; and for a person who chose light, whatever the system says. */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --bg: hsl(41 45% 95%); --bg-side: hsl(41 32% 91.5%); --bg-raised: hsl(41 40% 97%);
+    --line: hsl(41 22% 82%);
+    --fg: hsl(288 18% 13%); --fg-dim: hsl(288 8% 40%);
+    --accent: hsl(288 40% 29%); --accent-ink: hsl(41 45% 95%);
+    --gold: #6f5520;
+    --ok: #2f6b45; --warn: #7a5a12; --bad: #8c3a3a;
+    --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='g'><feTurbulence baseFrequency='0.85' numOctaves='1' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.09 0 0 0 0 0.14 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
+    color-scheme: light;
+  }
+}
+:root[data-theme='light'] {
+  --bg: hsl(41 45% 95%); --bg-side: hsl(41 32% 91.5%); --bg-raised: hsl(41 40% 97%);
+  --line: hsl(41 22% 82%);
+  --fg: hsl(288 18% 13%); --fg-dim: hsl(288 8% 40%);
+  --accent: hsl(288 40% 29%); --accent-ink: hsl(41 45% 95%);
+  --gold: #6f5520;
+  --ok: #2f6b45; --warn: #7a5a12; --bad: #8c3a3a;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='g'><feTurbulence baseFrequency='0.85' numOctaves='1' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.09 0 0 0 0 0.14 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+html, body, #app { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg) var(--grain);
+  color: var(--fg);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+h1, h2, h3, .serif { font-family: Lora, Georgia, serif; font-weight: 600; line-height: 1.25; margin: 0; }
+h1 { font-size: 1.7rem; } h2 { font-size: 1.25rem; } h3 { font-size: 1.05rem; }
+em, .it { font-family: Lora, Georgia, serif; font-style: italic; font-weight: 500; }
+code, pre, .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: .86em; }
+p { margin: 0 0 .7em; }
+a { color: var(--accent); }
+.dim { color: var(--fg-dim); }
+.gold { color: var(--gold); }
+.small { font-size: .86rem; }
+.bad { color: var(--bad); }
+.ok { color: var(--ok); }
+.grow { flex: 1; min-width: 0; }
+.row { display: flex; gap: .6rem; align-items: center; }
+.row.wrap { flex-wrap: wrap; }
+.stack { display: flex; flex-direction: column; gap: .8rem; }
+.clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+button, .button {
+  font: inherit; font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .84rem;
+  background: transparent; color: var(--accent);
+  border: 1px solid var(--accent); border-radius: 6px;
+  padding: .4rem .8rem; cursor: pointer; text-decoration: none; display: inline-block;
+}
+button:hover:not(:disabled), .button:hover { background: var(--accent); color: var(--accent-ink); }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); color: var(--accent-ink); }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button.quiet { border-color: transparent; color: var(--fg-dim); padding: .3rem .5rem; }
+button.quiet:hover:not(:disabled) { background: var(--bg-raised); color: var(--fg); }
+button.danger { color: var(--bad); border-color: var(--bad); }
+button.danger:hover:not(:disabled) { background: var(--bad); color: var(--accent-ink); }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+input, textarea, select {
+  font: inherit; color: var(--fg); background: var(--bg-raised);
+  border: 1px solid var(--line); border-radius: 6px; padding: .5rem .65rem; width: 100%;
+}
+textarea { resize: vertical; min-height: 5rem; line-height: 1.45; }
+label { display: block; font-size: .86rem; color: var(--fg-dim); margin-bottom: .25rem; }
+.field { margin-bottom: .9rem; }
+/* Beside a field that takes what is typed, a choice is as wide as its words. */
+.field .row > select { width: auto; flex: none; max-width: 60%; }
+
+.card {
+  background: var(--bg-side); border: 1px solid var(--line); border-radius: 10px; padding: 1rem 1.1rem;
+}
+.notice-bar {
+  border: 1px solid var(--gold); color: var(--gold); border-radius: 8px; padding: .55rem .8rem; font-size: .9rem;
+}
+.notice-bar.bad { border-color: var(--bad); color: var(--bad); }
+
+/* ---- the centred pages: joining and signing in ---- */
+.centre { min-height: 100%; display: grid; place-items: center; padding: 1.5rem; }
+.centre .card { width: min(30rem, 100%); padding: 1.6rem 1.7rem; }
+.wordmark { font-family: Lora, Georgia, serif; font-style: italic; font-weight: 500; font-size: 2rem; color: var(--accent); }
+
+/* ---- the shell ---- */
+.shell { height: 100%; display: grid; grid-template-columns: 18.5rem minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+/* A column sized by its content grows to its longest unwrapped line, which
+   on a phone is a conversation's preview and wider than the screen. */
+.side {
+  grid-row: 2; background: var(--bg-side); border-right: 1px solid var(--line);
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+}
+.side header { padding: .9rem 1rem .6rem; }
+.side nav { padding: .4rem .5rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .1rem; }
+.side nav a {
+  font-family: "JetBrains Mono", ui-monospace, monospace; font-size: .78rem;
+  color: var(--fg-dim); text-decoration: none; padding: .3rem .5rem; border-radius: 5px;
+}
+.side nav a:hover, .side nav a.on { color: var(--fg); background: var(--bg-raised); }
+.side nav a .count { color: var(--gold); }
+.convs { flex: 1; overflow-y: auto; padding: .3rem .5rem 1rem; }
+.convs h3 { font-size: .82rem; color: var(--gold); padding: .8rem .5rem .25rem; display: flex; align-items: center; }
+.convs h3 button { flex: none; }
+.convs h3 button:first-of-type { margin-left: auto; }
+.conv .preview.gold { color: var(--gold); }
+.conv {
+  display: block; padding: .45rem .55rem; border-radius: 6px; text-decoration: none; color: var(--fg);
+}
+.conv:hover { background: var(--bg-raised); }
+.conv.on { background: var(--bg-raised); box-shadow: inset 2px 0 0 var(--accent); }
+.conv .title { font-size: .92rem; }
+.conv .preview { font-size: .78rem; color: var(--fg-dim); }
+.conv.ended .title { color: var(--fg-dim); }
+.main { grid-row: 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.page { overflow-y: auto; padding: 1.4rem 1.6rem 3rem; }
+.page > .inner { max-width: 46rem; margin: 0 auto; }
+.back { display: none; }
+/* Shown only where the page is one column wide. */
+.menu-button, .menu-head, .side nav .signout-row, .chat > header .more, .intro .more { display: none; }
+.chat > header .actions { display: contents; }
+.chat > header select.model { width: auto; max-width: 12rem; padding: .3rem .4rem; font-size: .84rem; }
+.intro p { margin: 0; }
+
+@media (max-width: 760px) {
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .shell.has-main .side { display: none; }
+  .shell:not(.has-main) .main { display: none; }
+  .back { display: inline-block; }
+  .page { padding: 1rem 1rem 3rem; }
+  .cal .day { min-height: 3.6rem; padding: .2rem; }
+  .cal .chip { font-size: .62rem; }
+  /* A finger needs more to land on than a pointer does. */
+  button, .button { min-height: 2.5rem; }
+  .conv { padding: .65rem .55rem; }
+
+  /* The menu: one button on the list, opening rows the width of the screen. */
+  .side .signout { display: none; }
+  .menu-button { display: inline-block; }
+  .menu-button .count { color: var(--gold); }
+  .side nav { display: none; }
+  .side nav.open {
+    display: flex; flex-direction: column; flex-wrap: nowrap; gap: 0;
+    position: fixed; inset: 0; z-index: 10; overflow-y: auto; border-top: 0;
+    background: var(--bg-side);
+    padding: .6rem 1rem calc(1rem + env(safe-area-inset-bottom));
+  }
+  .side nav.open .menu-head { display: flex; align-items: center; padding-bottom: .4rem; }
+  .side nav.open a, .side nav.open .signout-row {
+    display: block; width: 100%; text-align: left; font-size: .95rem;
+    padding: .95rem .4rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0;
+  }
+  .side nav.open .signout-row { border-bottom: 0; }
+
+  /* A conversation's header keeps to one row; what can be done to the
+     conversation opens under it. */
+  .chat > header { flex-wrap: wrap; }
+  .chat > header .more { display: inline-block; }
+  .chat > header .actions { display: none; }
+  .chat > header .actions.open {
+    display: flex; flex-direction: column; flex-basis: 100%;
+    border-top: 1px solid var(--line); margin-top: .3rem; padding-top: .2rem;
+  }
+  .chat > header .actions.open button { text-align: left; padding: .7rem .4rem; }
+  .chat > header .actions.open button.del { color: var(--bad); }
+  .chat > header .actions.open select.model { width: 100%; max-width: none; margin: .4rem 0; padding: .6rem .5rem; font-size: 1rem; }
+
+  /* An explanation is one line until it is asked for. */
+  .intro { display: flex; align-items: center; gap: .3rem; }
+  .intro .more { display: inline-block; flex: none; }
+  .intro p { flex: 1; min-width: 0; }
+  .intro:not(.open) p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .intro.open { flex-wrap: wrap; }
+  .intro.open p { flex-basis: 100%; }
+}
+
+/* ---- a conversation ---- */
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat > header {
+  padding: .65rem 1rem; border-bottom: 1px solid var(--line); display: flex; gap: .5rem; align-items: center;
+}
+.chat > header .who { font-size: .78rem; color: var(--gold); font-family: "JetBrains Mono", monospace; }
+.log { flex: 1; overflow-y: auto; padding: 1.1rem 1rem 1.5rem; }
+.log > .inner { max-width: 46rem; margin: 0 auto; display: flex; flex-direction: column; gap: .9rem; }
+.msg.user {
+  align-self: flex-end; max-width: 85%; background: var(--bg-raised); border: 1px solid var(--line);
+  border-radius: 12px 12px 3px 12px; padding: .55rem .8rem; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.msg.assistant { overflow-wrap: anywhere; }
+/* When it was said: small, and out of the way of what was said. */
+.when { display: block; font-size: .7rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.msg.user .when { text-align: right; margin-top: .15rem; }
+.msg.assistant + .when { margin-top: -.6rem; }
+.seam.day { border-top: 0; padding-top: 0; }
+.msg.tool { font-size: .8rem; color: var(--fg-dim); }
+.msg.tool summary { cursor: pointer; font-family: "JetBrains Mono", monospace; }
+.msg.thinking pre { font-family: inherit; font-style: italic; }
+.msg.tool pre {
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 16rem; overflow: auto;
+  background: var(--bg-side); border: 1px solid var(--line); border-radius: 6px; padding: .5rem .65rem; margin: .4rem 0 0;
+}
+.meter { display: inline-flex; flex-direction: column; align-items: stretch; gap: .2rem; font-variant-numeric: tabular-nums; }
+.meter .bar { display: block; height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.meter .bar > span { display: block; height: 100%; background: var(--fg-dim); }
+.meter.near { color: var(--warn); }
+.meter.near .bar > span { background: var(--warn); }
+.context { border-bottom: 1px solid var(--line); background: var(--bg-side); padding: .8rem 1rem; font-size: .88rem; }
+.context .inner { max-width: 46rem; margin: 0 auto; }
+.context p { margin: 0 0 .7rem; }
+.context .col { display: flex; flex-direction: column; gap: .45rem; }
+.runs { margin-top: .45rem; display: flex; flex-direction: column; gap: .2rem; }
+.runs details { display: flex; flex-direction: column; gap: .2rem; }
+.runs summary { cursor: pointer; }
+.run { display: flex; gap: .7rem; align-items: baseline; min-width: 0; }
+.run > a, .run > span:not(.grow) { flex: none; }
+.working { border-top: 1px solid var(--line); padding: .45rem 1rem; font-size: .84rem; background: var(--bg-side); }
+.working .inner { max-width: 46rem; margin: 0 auto; display: flex; gap: .6rem; align-items: center; }
+.working .dim { color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.pulse { flex: none; width: .55rem; height: .55rem; border-radius: 50%; background: var(--accent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%, 100% { opacity: .25; transform: scale(.8); } 50% { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+.working + .composer { border-top: 0; }
+.conv .title .pulse { display: inline-block; margin-right: .4rem; vertical-align: middle; }
+.seam.done { color: var(--ok); border-top-style: solid; }
+.seam { text-align: center; font-size: .78rem; color: var(--fg-dim); border-top: 1px dashed var(--line); padding-top: .4rem; }
+.status { font-size: .84rem; color: var(--fg-dim); font-family: Lora, Georgia, serif; font-style: italic; }
+.composer { border-top: 1px solid var(--line); padding: .7rem 1rem calc(.7rem + env(safe-area-inset-bottom)); }
+.composer .inner { max-width: 46rem; margin: 0 auto; display: flex; gap: .6rem; align-items: flex-end; }
+.composer button.icon { display: grid; place-items: center; min-height: 2.7rem; min-width: 2.7rem; padding: 0; }
+.composer button.icon svg { width: 1.35rem; height: 1.35rem; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.composer textarea { min-height: 2.7rem; max-height: 14rem; resize: none; }
+.composer textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- pictures ---- */
+/* Each is shown small, over the words it was sent with, and opens large. */
+button.picture {
+  display: inline-block; padding: 0; border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+  background: var(--bg-side); max-width: 100%; line-height: 0; cursor: zoom-in;
+}
+button.picture img { width: auto; max-width: 100%; object-fit: contain; }
+button.picture > span { display: inline-block; line-height: 1.4; padding: .6rem .8rem; }
+.pictures { display: flex; flex-wrap: wrap; gap: .4rem; margin: .15rem 0 .35rem; }
+.msg.user .pictures { justify-content: flex-end; }
+.composer .picked { max-width: 46rem; margin: 0 auto .6rem; display: flex; flex-wrap: wrap; gap: .6rem; }
+.composer .picked .one { display: flex; align-items: flex-start; gap: .1rem; max-width: 100%; }
+.composer .picked .one > button.picture { max-width: 12rem; }
+.composer .picked .one > button.quiet { min-width: 2.2rem; }
+.composer .picked .reading { display: grid; place-items: center; height: 72px; min-width: 72px; border: 1px dashed var(--line); border-radius: 8px; padding: 0 .5rem; }
+.viewer { border: 0; padding: 0; background: none; margin: auto; max-width: 100vw; max-height: 100dvh; cursor: zoom-out; }
+.viewer::backdrop { background: rgb(0 0 0 / .85); }
+.viewer img { display: block; width: auto; height: auto; max-width: 100vw; max-height: 100dvh; object-fit: contain; }
+.viewer .close { position: fixed; top: calc(.6rem + env(safe-area-inset-top)); right: .8rem; background: var(--bg-raised); }
+
+.md > :last-child { margin-bottom: 0; }
+.md pre {
+  background: var(--bg-side); border: 1px solid var(--line); border-radius: 6px; padding: .6rem .75rem; overflow-x: auto;
+}
+.md code { background: var(--bg-side); border-radius: 4px; padding: .05em .3em; }
+.md pre code { background: none; padding: 0; }
+.md blockquote { margin: 0 0 .7em; padding-left: .8rem; border-left: 2px solid var(--gold); color: var(--fg-dim); }
+.md table { border-collapse: collapse; display: block; overflow-x: auto; margin-bottom: .7em; }
+/* A table keeps its words whole and scrolls sideways within itself. */
+.md th, .md td { border: 1px solid var(--line); padding: .25rem .55rem; overflow-wrap: break-word; }
+.md h1, .md h2, .md h3, .md h4 { margin: .9em 0 .4em; font-size: 1.05rem; }
+.md ul, .md ol { margin: 0 0 .7em; padding-left: 1.4rem; }
+mark { background: color-mix(in srgb, var(--gold) 35%, transparent); color: inherit; border-radius: 2px; }
+
+/* ---- lists on the settings pages ---- */
+.item { border-top: 1px solid var(--line); padding: .7rem 0; }
+.item:first-child { border-top: 0; }
+.item .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Where a name and its actions do not fit on one line, the actions go under it. */
+.item > .row { flex-wrap: wrap; }
+.item > .row > .grow { flex-basis: 9rem; overflow-wrap: anywhere; }
+/* A choice in such a row is as wide as its words, so it sits beside its label. */
+.item > .row > select { width: auto; flex: none; max-width: 100%; }
+.item > .row > label { margin-bottom: 0; }
+.pill {
+  font-family: "JetBrains Mono", monospace; font-size: .72rem; border: 1px solid var(--line);
+  border-radius: 99px; padding: .05rem .5rem; color: var(--fg-dim);
+}
+.pill.gold { color: var(--gold); border-color: var(--gold); }
+.link-box {
+  font-family: "JetBrains Mono", monospace; font-size: .8rem; overflow-wrap: anywhere;
+  background: var(--bg-raised); border: 1px dashed var(--gold); border-radius: 6px; padding: .6rem .7rem;
+  user-select: all;
+}
+.checks label { display: flex; gap: .5rem; align-items: center; color: var(--fg); font-size: .95rem; }
+.checks input { width: auto; }
+
+/* ---- the calendar ---- */
+.month { margin: 0; }
+.cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.cal .wd { background: var(--bg-side); text-align: center; padding: .25rem 0; }
+.cal .day {
+  display: flex; flex-direction: column; align-items: stretch; gap: .15rem; min-height: 4.6rem; min-width: 0;
+  padding: .25rem .3rem; border: 0; border-radius: 0; background: var(--bg); color: var(--fg); text-align: left; font: inherit;
+}
+.cal .day:hover:not(:disabled) { background: var(--bg-raised); color: var(--fg); }
+.cal .day.out { color: var(--fg-dim); background: var(--bg-side); }
+.cal .day.on { background: var(--bg-raised); box-shadow: inset 0 0 0 2px var(--accent); }
+.cal .day .num { font-size: .8rem; font-variant-numeric: tabular-nums; }
+.cal .day.today .num { color: var(--gold); font-weight: 700; }
+.cal .chip { font-size: .7rem; line-height: 1.25; border-left: 2px solid var(--accent); padding-left: .25rem; color: var(--fg); }
+.cal .chip.allday { border-left-color: var(--gold); }
+.cal .chip.more { border-left-color: transparent; color: var(--fg-dim); }
+
+/* ---- the approval dialog and the notice ---- */
+.veil {
+  position: fixed; inset: 0; background: rgb(0 0 0 / .55); display: grid; place-items: center; padding: 1.2rem; z-index: 20;
+}
+/* An approval with a long sentence and a long text is taller than a phone.
+   The card then scrolls as a whole, so the buttons under it can be reached. */
+.veil .card {
+  width: min(31rem, 100%); border-color: var(--gold); box-shadow: 0 12px 40px rgb(0 0 0 / .45);
+  max-height: calc(100dvh - 2.4rem); overflow-y: auto;
+}
+.veil .what { font-size: 1.05rem; margin: .8rem 0 1.1rem; }
+.veil .approved {
+  font-family: inherit; font-size: .92rem; white-space: pre-wrap; overflow-wrap: anywhere;
+  max-height: 40vh; overflow-y: auto; margin: 0 0 1.1rem; padding: .6rem .75rem;
+  background: var(--bg-raised); border: 1px solid var(--line); border-left: 2px solid var(--gold); border-radius: 6px;
+}
+/* The notice takes a row of its own at the top, so it never lies over
+   something its person is about to press. */
+.toasts { grid-column: 1 / -1; }
+.toast {
+  display: flex; gap: .6rem; align-items: center;
+  background: var(--bg-raised); border-bottom: 1px solid var(--gold); padding: .45rem 1rem;
+}
+.toast p { margin: 0; }
+.toast button { flex: none; min-width: 2.5rem; }
+input.every { width: 4.5em; }
+.days { flex-wrap: wrap; gap: .25rem .75rem; }
+.days label { display: inline-flex; align-items: center; gap: .25rem; }
+.cal .chip.outside { border-left-style: dotted; color: var(--fg-dim); }
+/* A host waiting for an answer: its name, then what is known of it, which
+   goes under the name where there is no room beside it. */
+.context .host { flex-wrap: wrap; margin-bottom: .4rem; }
+.context .host > * { min-width: 0; }
+.context code { overflow-wrap: anywhere; }
+/* Each directory of a container's, the folder that is open over what is in
+   it. A folder's name is pressed to open it. */
+.context .folder { margin: .6rem 0; }
+.context .folder > :first-child { border-bottom: 1px solid var(--line); padding-bottom: .25rem; }
+/* A long folder scrolls by itself, so that the other one, what is under them
+   and the conversation stay in reach. */
+.context .entries { max-height: 14rem; overflow-y: auto; padding-top: .35rem; }
+.context.files { max-height: 60dvh; overflow-y: auto; flex: none; }
+.context button.name { border: 0; background: none; padding: .2rem 0; text-align: left; color: var(--accent); }
+.context button.name code { color: inherit; }
+.context .trail { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.context .row + .row { margin-top: .35rem; }
+/* A task's script, shown as it will run: long lines wrap and are never cut. */
+.item pre.script { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 0; max-height: 16rem; overflow: auto; }
+.item code.long { overflow-wrap: anywhere; }
+/* A heading over a group of choices, which is no one field's label. */
+.field > .label { display: block; font-size: .86rem; color: var(--fg-dim); margin-bottom: .25rem; }
