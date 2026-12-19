@@ -12,7 +12,7 @@
     "@fontsource/jetbrains-mono": "^5",
     "@fontsource/lora": "^5",
     "dompurify": "^3",
-    "marked": "^16"
+    "marked": "^18"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7",
