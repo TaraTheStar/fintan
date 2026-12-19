@@ -1,0 +1,13 @@
+version: "2"
+
+linters:
+  exclusions:
+    rules:
+      # A test that ignores an error fails on what it asserts next.
+      - path: _test\.go
+        linters: [errcheck]
+      # Calls made on the way out, where the error that matters has been
+      # returned already and there is nothing left to do with this one, and
+      # a deadline on a connection that fails only once the connection has.
+      - linters: [errcheck]
+        text: "Error return value of `[^`]*\\.(Close|CloseWrite|Rollback|Remove|RemoveAll|SetDeadline)` is not checked"

@@ -1,0 +1,101 @@
+name: release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - 'v[0-9]+.[0-9]+.[0-9]+-*'
+
+# Reading is all a job gets unless it says otherwise. The build runs what
+# npm installs, and has no use for a token that can write to the repository.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v7
+
+      # The newest patch, not a pin: the binary carries the stdlib, and a
+      # pinned patch goes stale silently.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: true
+
+      # Exactly the Node the file names, unlike Go: it builds the page and
+      # is not shipped, and scripts/verify.sh has to name the same one.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      # The web UI is embedded, so it is built before the binary and the
+      # archive needs nothing beside it.
+      - name: Build the web UI
+        run: make web
+
+      - name: make check
+        if: matrix.goarch == 'amd64'
+        run: make check
+
+      # scripts/verify.sh builds the archive again with the same script.
+      - name: Build and package
+        env:
+          SOURCE: https://github.com/${{ github.repository }}/tree/${{ github.ref_name }}
+        run: |
+          name="fintan_${GITHUB_REF_NAME}_${{ matrix.goos }}_${{ matrix.goarch }}"
+          ./scripts/package.sh "${GITHUB_REF_NAME}" "${{ matrix.goos }}" "${{ matrix.goarch }}"
+          cd dist
+          sha256sum "${name}.tar.gz" > "${name}.tar.gz.sha256"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: fintan_${{ matrix.goos }}_${{ matrix.goarch }}
+          path: |
+            dist/*.tar.gz
+            dist/*.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Aggregate checksums
+        run: |
+          cd dist
+          cat *.sha256 > checksums.txt
+          rm -- *.sha256
+
+      - name: Create release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: |
+            dist/*.tar.gz
+            dist/checksums.txt
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          # A tag with a suffix is a trial. Marked so, it is never what
+          # "the latest release" answers with.
+          prerelease: ${{ contains(github.ref_name, '-') }}

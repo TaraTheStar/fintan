@@ -1,0 +1,5 @@
+{{ define "main" }}
+<img class="hero" src="{{ "logo.svg" | relURL }}" alt="" width="150" height="150">
+{{ .Content }}
+{{ partial "pager.html" . }}
+{{ end }}
