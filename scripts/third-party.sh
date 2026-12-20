@@ -35,7 +35,7 @@ echo "What fintan is built from, and the licence of each part."
 goroot=$(go env GOROOT)
 [ -f "$goroot/LICENSE" ] || goroot=$(go list -m -f '{{.Dir}}' golang.org/x/net)
 entry "Go $(go env GOVERSION)" "$goroot"
-modules=$(go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/fintan | sort -u)
+modules=$(go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/fintan | LC_ALL=C sort -u)
 echo "$modules" | while read -r path version dir; do entry "$path $version" "$dir"; done
 while read -r name; do
   version=$(node -p 'require(process.argv[1]).version' "./web/node_modules/$name/package.json")
