@@ -578,6 +578,14 @@ async function scriptedRun(browser) {
     check(order.said >= 0 && order.said < order.used && order.used < order.last, 'what a persona says before using a tool stays above the tool, not under it');
     check(/^Finished · 1 tool call · \d+ s$/.test((await ada.page.locator('[data-testid=finished]').last().innerText()).trim()), 'a turn that used tools ends with a line saying it is finished');
     await say(ada.page, 'remind me to water the fern');
+    await ada.page.waitForSelector('[data-testid=push-offer-on]');
+    check(true, 'setting a reminder offers notifications on this device, under it');
+    await shot(ada.page, 'push-offer');
+    await ada.page.click('[data-testid=push-offer-no]');
+    await ada.page.waitForSelector('[data-testid=push-offer]', { state: 'detached' });
+    await ada.page.reload();
+    await ada.page.waitForSelector('.msg.tool');
+    check((await ada.page.locator('[data-testid=push-offer]').count()) === 0, 'and once declined, the device is not asked again');
     await ada.page.goto(box.origin + '/#/memory');
     await ada.page.waitForSelector('text=What Wren remembers');
     await ada.page.waitForSelector('text=They drink oolong tea.');

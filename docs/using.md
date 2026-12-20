@@ -79,8 +79,10 @@ A reminder coming due, an alert, a task that ran with something to say, and a
 task a persona proposed each leave a notice. **Notices** lists them all, newest
 first, each leading to what it is about.
 
-A device can be sent a notification for each one: turn it on under
-**Settings**, and choose which kinds. Each device chooses for itself. A
+A device can be sent a notification for each one. The first time a persona
+sets a reminder or an alert, it offers to turn them on for the device you
+are using; they can also be turned on under **Settings**, where you choose
+which kinds. Each device chooses for itself. A
 notification says only what kind of thing is waiting, never its words, so a
 locked phone shows nothing of what you said; opening it opens **Notices**.
 

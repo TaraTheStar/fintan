@@ -3,6 +3,7 @@
   import { api } from '../lib/api.js';
   import { render } from '../lib/markdown.js';
   import Picture from './Picture.svelte';
+  import PushOffer from './PushOffer.svelte';
   import { app, go, guard, liveOf, loadOlder, loadTranscript, personaName, refreshConversations, send, tokens, touch } from '../lib/state.svelte.js';
 
   let { id } = $props();
@@ -398,6 +399,11 @@
     return d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', ...year });
   };
   const messages = $derived(t?.messages ?? []);
+  // The last reminder or alert set here, under which this device is offered
+  // notifications if it would not otherwise be told.
+  const offerAt = $derived(
+    messages.findLast((m) => m.role === 'tool' && ((m.tool === 'remind' && m.content.startsWith('Arranged')) || (m.tool === 'calendar' && m.content.includes('Your person will be told'))))?.id,
+  );
 </script>
 
 {#snippet pictures(m)}{#if m.pictures?.length}<span class="pictures">{#each m.pictures as p (p.number)}<Picture src={picture(p)} name={`Picture ${p.number}${p.origin ? `, ${p.origin}` : ''}`} width={p.width} height={p.height} />{/each}</span>{/if}{/snippet}
@@ -700,6 +706,7 @@
             <summary>used {m.tool || 'a tool'}</summary>
             <pre>{m.content}</pre>
           </details>
+          {#if m.id === offerAt && !conv?.disposable}<PushOffer />{/if}
           <!-- What it looked at is in the open: its person sees what it saw. -->
           {@render pictures(m)}
         {:else if m.role === 'thinking'}
