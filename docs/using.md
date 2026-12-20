@@ -84,8 +84,11 @@ A device can be sent a notification for each one: turn it on under
 notification says only what kind of thing is waiting, never its words, so a
 locked phone shows nothing of what you said; opening it opens **Notices**.
 
-- **Android:** Chrome receives them even when it is closed. Firefox receives
-  them only while it is running.
+- **Android:** needs Google Play services, which carry them to the phone.
+  With it, Chrome receives them even when it is closed. Without it, as on a
+  phone without Google, no browser can be sent them.
+- **Linux on a phone or a computer:** Firefox receives them only while it is
+  running.
 - **iPhone:** only fintan opened from the Home Screen can be sent them. In
   Safari, choose Share, then Add to Home Screen, and turn them on from there.
 
