@@ -50,6 +50,7 @@ var everything = []struct{ method, path string }{
 	{"POST", "/api/conversations"},
 	{"GET", "/api/reminders"},
 	{"GET", "/api/notices"},
+	{"GET", "/api/push"},
 	{"GET", "/api/search?q=kiln"},
 	{"GET", "/api/tasks"},
 	{"GET", "/api/devices"},

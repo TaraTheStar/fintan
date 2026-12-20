@@ -274,6 +274,10 @@ func (s *Server) routes() {
 	m.HandleFunc("DELETE /api/calendar/{id}", s.authed(s.handleEventRemove))
 	m.HandleFunc("GET /api/notices", s.authed(s.handleNotices))
 	m.HandleFunc("POST /api/notices/{id}/read", s.authed(s.handleNoticeRead))
+	m.HandleFunc("GET /api/push", s.authed(s.handlePush))
+	m.HandleFunc("POST /api/push", s.authed(s.handlePushSubscribe))
+	m.HandleFunc("POST /api/push/kinds", s.authed(s.handlePushKinds))
+	m.HandleFunc("DELETE /api/push", s.authed(s.handlePushOff))
 	m.HandleFunc("GET /api/search", s.authed(s.handleSearch))
 
 	m.HandleFunc("GET /api/tasks", s.authed(s.handleTasks))

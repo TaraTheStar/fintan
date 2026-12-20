@@ -157,6 +157,9 @@ type deviceJSON struct {
 	// Recovering marks a device that came by a link the operator made and
 	// has not yet opened its person's key itself.
 	Recovering bool `json:"recovering"`
+	// Push is whether the device is sent notifications: "on", "gone" when
+	// its push service said the subscription no longer exists, or empty.
+	Push string `json:"push"`
 }
 
 func deviceOut(d box.Device, current string) deviceJSON {
@@ -742,6 +745,11 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request, a *authn)
 		s.fail(w, r, err)
 		return
 	}
+	subs, err := s.d.Box.PushSubscriptions(a.person.ID)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	out := make([]deviceJSON, 0, len(all))
 	for _, d := range all {
 		// A device limited to some personas sees only itself: the list of a
@@ -751,6 +759,12 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request, a *authn)
 		}
 		j := deviceOut(d, a.device.ID)
 		j.unlocks(wraps[d.ID])
+		if sub, ok := subs[d.ID]; ok {
+			j.Push = "on"
+			if sub.Gone {
+				j.Push = "gone"
+			}
+		}
 		out = append(out, j)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"devices": out})
