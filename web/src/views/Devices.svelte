@@ -124,6 +124,11 @@
         {unlocksBy(d)}
         {#if answers[d.prf]}Its passkey {answers[d.prf]}.{/if}
       </div>
+      {#if d.push === 'on'}
+        <div class="small dim" data-testid="device-push">Sent notifications.</div>
+      {:else if d.push === 'gone'}
+        <div class="small gold" data-testid="device-push">Its browser's push service stopped taking notifications. Turn them on again in its Settings.</div>
+      {/if}
       {#if reachOf === d.id}
         <div class="checks stack" style:margin-top=".7rem">
           <label><input type="checkbox" bind:checked={all} /> All personas, including ones made later</label>

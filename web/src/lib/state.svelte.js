@@ -46,7 +46,7 @@ function parseRoute() {
   const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   if (parts[0] === 'join' && parts[1]) return { name: 'join', token: parts[1] };
   if (parts[0] === 'c' && parts[1]) return { name: 'chat', id: parts[1] };
-  if (['personas', 'memory', 'reminders', 'calendar', 'tasks', 'search', 'devices', 'people', 'settings'].includes(parts[0])) {
+  if (['notices', 'personas', 'memory', 'reminders', 'calendar', 'tasks', 'search', 'devices', 'people', 'settings'].includes(parts[0])) {
     return { name: parts[0], arg: parts[1] || '' };
   }
   return { name: 'home' };

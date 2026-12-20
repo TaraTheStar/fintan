@@ -3,6 +3,7 @@
   import { api } from '../lib/api.js';
   import { app, applyTheme, guard, touch } from '../lib/state.svelte.js';
   import Recovery from './Recovery.svelte';
+  import * as notify from '../lib/push.js';
 
   // The hosts this person has let a container reach before. Shown only
   // where they may run code or have, and not on a device limited to some
@@ -121,6 +122,56 @@
     { id: 'dark', name: 'Dark', note: '' },
     { id: 'light', name: 'Light', note: '' },
   ];
+
+  // Notifications on this device (design §8.8). The choice is the device's
+  // and is kept on the box, which is what sends them.
+  let pushState = $state(null);
+  let pushHeld = $state(true);
+  let pushBusy = $state(false);
+  let pushError = $state('');
+  async function loadPush() {
+    try {
+      pushState = await guard(() => api.get('/api/push'));
+      if (pushState.on && notify.supported()) pushHeld = await notify.held();
+    } catch (err) {
+      pushError = err.message;
+    }
+  }
+  $effect(() => {
+    loadPush();
+  });
+  async function pushOn() {
+    pushBusy = true;
+    pushError = '';
+    try {
+      pushState = await guard(() => notify.turnOn(pushState.key, pushState.on ? pushState.chosen : pushState.kinds));
+      pushHeld = true;
+    } catch (err) {
+      pushError = err.message;
+    } finally {
+      pushBusy = false;
+    }
+  }
+  async function pushOff() {
+    pushBusy = true;
+    pushError = '';
+    try {
+      pushState = await guard(() => notify.turnOff());
+    } catch (err) {
+      pushError = err.message;
+    } finally {
+      pushBusy = false;
+    }
+  }
+  async function pushKind(kind, on) {
+    pushError = '';
+    const kinds = pushState.kinds.filter((k) => (k === kind ? on : pushState.chosen.includes(k)));
+    try {
+      pushState = await guard(() => api.post('/api/push/kinds', { kinds }));
+    } catch (err) {
+      pushError = err.message;
+    }
+  }
 </script>
 
 <h1>Settings</h1>
@@ -146,6 +197,56 @@
     <div class="small dim" style:margin-top=".5rem">
       {app.theme === 'system' ? "Following this device's own setting." : `Always ${app.theme} here, whatever the device is set to.`}
     </div>
+  </div>
+</div>
+
+<h2>Notifications on this device</h2>
+<p class="dim">
+  A notification says only what kind of thing is waiting, never its words. Opening one opens the list of everything waiting. Each device chooses
+  for itself.
+</p>
+<div class="card" data-testid="push">
+  <div class="item">
+    {#if !notify.supported()}
+      <p class="dim small">This browser cannot be sent notifications.</p>
+    {:else if notify.needsHomeScreen()}
+      <p class="dim small">
+        On an iPhone, notifications come only to fintan opened from the Home Screen: in Safari, Share, then Add to Home Screen, then open it from
+        there and turn them on.
+      </p>
+    {:else if pushState}
+      <div class="row">
+        <h3 class="grow">
+          {#if pushState.on && !pushState.gone && pushHeld}On{:else}Off{/if}
+        </h3>
+        {#if pushState.on && !pushState.gone && pushHeld}
+          <button class="quiet" data-testid="push-off" disabled={pushBusy} onclick={pushOff}>Turn off</button>
+        {:else}
+          <button class="primary" data-testid="push-on" disabled={pushBusy} onclick={pushOn}>{pushState.on ? 'Turn on again' : 'Turn on'}</button>
+        {/if}
+      </div>
+      {#if pushState.on && pushState.gone}
+        <p class="small gold">This browser's push service stopped taking them, so none have been sent since. Turn them on again.</p>
+      {:else if pushState.on && !pushHeld}
+        <p class="small gold">This browser no longer holds what it was given to receive them, perhaps after its data was cleared. Turn them on again.</p>
+      {/if}
+      {#if pushState.on && !pushState.gone && pushHeld}
+        <div class="checks stack" style:margin-top=".5rem">
+          {#each pushState.kinds as k (k)}
+            <label>
+              <input
+                type="checkbox"
+                data-testid={`push-kind-${k}`}
+                checked={pushState.chosen.includes(k)}
+                onchange={(e) => pushKind(k, e.currentTarget.checked)}
+              />
+              {notify.kindNames[k] || k}
+            </label>
+          {/each}
+        </div>
+      {/if}
+    {/if}
+    {#if pushError}<p class="bad small">{pushError}</p>{/if}
   </div>
 </div>
 

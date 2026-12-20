@@ -7,6 +7,8 @@ import '@fontsource/jetbrains-mono/500.css';
 import './app.css';
 import { mount } from 'svelte';
 import App from './App.svelte';
+import { go } from './lib/state.svelte.js';
+import { register } from './lib/push.js';
 
 // Before anything is drawn, so a person who chose a theme never sees the
 // other one flash past. The content policy allows no inline script, so this
@@ -19,3 +21,4 @@ try {
 }
 
 mount(App, { target: document.getElementById('app') });
+register(go);

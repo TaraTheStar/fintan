@@ -5,6 +5,7 @@
   import Chat from './Chat.svelte';
   import Devices from './Devices.svelte';
   import Memory from './Memory.svelte';
+  import Notices from './Notices.svelte';
   import Outdated from './Outdated.svelte';
   import People from './People.svelte';
   import Personas from './Personas.svelte';
@@ -146,6 +147,9 @@
         <span class="wordmark grow">fintan</span>
         <button class="quiet" data-testid="menu-close" onclick={() => (menuOpen = false)}>Close</button>
       </div>
+      <a href="#/notices" class:on={app.route.name === 'notices'} data-testid="menu-notices">
+        notices{#if app.notices.length}&nbsp;<span class="count">({app.notices.length})</span>{/if}
+      </a>
       <a href="#/search" class:on={app.route.name === 'search'}>search</a>
       <a href="#/calendar" class:on={app.route.name === 'calendar'}>
         calendar{#if near}&nbsp;<span class="count">({near})</span>{/if}
@@ -183,7 +187,8 @@
       <div class="page">
         <div class="inner stack">
           <div><a class="back button quiet" href="#/">← back</a></div>
-          {#if app.route.name === 'search'}<Search />
+          {#if app.route.name === 'notices'}<Notices />
+          {:else if app.route.name === 'search'}<Search />
           {:else if app.route.name === 'reminders'}<Reminders />
           {:else if app.route.name === 'calendar'}<Calendar />
           {:else if app.route.name === 'tasks'}<Tasks />

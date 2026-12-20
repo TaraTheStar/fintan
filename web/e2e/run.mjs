@@ -1414,6 +1414,51 @@ async function scriptedRun(browser) {
     await releases.locator('[data-testid=task-run]').click();
     await ada.page.waitForSelector('[data-testid=task-notice]:has-text("something to tell you")');
     check(true, 'a run that found something tells its person');
+
+    console.log('notices, and notifications');
+    await ada.page.goto(box.origin + '/#/notices');
+    await ada.page.waitForSelector('[data-testid=notices-waiting] [data-testid=notice]:has-text("something to tell you")');
+    check((await ada.page.textContent('[data-testid=notices-waiting]')).includes('Task'), 'the notices page lists the run, with its kind');
+    check(/\(\d+\)/.test(await ada.page.textContent('[data-testid=menu-notices]')), 'and the menu counts what waits there');
+    await shot(ada.page, 'notices');
+    const manifest = await ada.page.evaluate(async () => (await fetch('/manifest.json')).json());
+    check(manifest.display === 'standalone' && manifest.icons.length >= 2, 'the page has a manifest, for the Home Screen');
+    const worker = await ada.page.evaluate(async () => (await navigator.serviceWorker.ready).active.scriptURL);
+    check(worker === box.origin + '/sw.js', 'its service worker is running');
+    await ada.page.goto(box.origin + '/#/settings');
+    await ada.page.waitForSelector('[data-testid=push] [data-testid=push-on]');
+    check(true, 'settings offers notifications on this device');
+    await ada.page.locator('[data-testid=push]').scrollIntoViewIfNeeded();
+    await shot(ada.page, 'settings-notifications');
+    // A push delivered straight to the worker, as a push service would. It
+    // is done from a tab of its own, so the session that does it is not the
+    // one the page's passkey is on.
+    await ada.ctx.grantPermissions(['notifications'], { origin: box.origin });
+    const tab = await ada.ctx.newPage();
+    await tab.goto(box.origin + '/#/notices');
+    const sw = await ada.ctx.newCDPSession(tab);
+    const registered = new Promise((resolve) =>
+      sw.on('ServiceWorker.workerRegistrationUpdated', ({ registrations }) => {
+        const r = registrations.find((x) => x.scopeURL === box.origin + '/' && !x.isDeleted);
+        if (r) resolve(r.registrationId);
+      }),
+    );
+    await sw.send('ServiceWorker.enable');
+    await sw.send('ServiceWorker.deliverPushMessage', { origin: box.origin, registrationId: await registered, data: JSON.stringify({ v: 1, kind: 'reminder' }) });
+    const shown = await tab.evaluate(async () => {
+      const reg = await navigator.serviceWorker.ready;
+      for (let i = 0; i < 50; i++) {
+        const n = await reg.getNotifications();
+        if (n.length) return n.map((x) => ({ title: x.title, body: x.body }));
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      return [];
+    });
+    check(shown.length === 1 && shown[0].title === 'fintan' && shown[0].body === 'A reminder', 'a push shows a notification that says only its kind');
+    await sw.detach();
+    await tab.close();
+    await ada.page.goto(box.origin + '/#/tasks');
+    await ada.page.locator('[data-testid=task]', { hasText: 'Releases' }).waitFor();
     await releases.locator('[data-testid=task-pause]').click();
     await releases.locator('[data-testid=task-stopped]').waitFor();
     check((await ada.page.locator('[data-testid=touch-summary]').count()) === 0, 'stopping a task takes no passkey');
