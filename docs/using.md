@@ -73,6 +73,25 @@ this page and tell me what changed". A run can read the web, the persona's
 memory and your calendar, and can remember. It cannot arrange anything that
 happens later. A persona can propose a task; only you can make one.
 
+## Notices and notifications
+
+A reminder coming due, an alert, a task that ran with something to say, and a
+task a persona proposed each leave a notice. **Notices** lists them all, newest
+first, each leading to what it is about.
+
+A device can be sent a notification for each one: turn it on under
+**Settings**, and choose which kinds. Each device chooses for itself. A
+notification says only what kind of thing is waiting, never its words, so a
+locked phone shows nothing of what you said; opening it opens **Notices**.
+
+- **Android:** Chrome receives them even when it is closed. Firefox receives
+  them only while it is running.
+- **iPhone:** only fintan opened from the Home Screen can be sent them. In
+  Safari, choose Share, then Add to Home Screen, and turn them on from there.
+
+They travel through the browser's own push service, Google's, Apple's or
+Mozilla's, which learns that the box sent something and when, and never what.
+
 ## Approvals
 
 Being signed in is enough to read and to chat. What grants something, lasts, or

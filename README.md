@@ -12,7 +12,8 @@ operator points it at.
 - **People join with a passkey.** There are no passwords. Conversations are
   sealed with it.
 - **Personas** with a memory of their own, **a calendar**, **reminders**, and
-  **tasks** that run by themselves.
+  **tasks** that run by themselves. A phone can be notified of each, with
+  nothing of what was said on its lock screen.
 - **Approvals.** What grants something, lasts, or destroys takes a touch of
   the passkey for that one action.
 - **Code runs in containers only,** for the people the operator chooses, with

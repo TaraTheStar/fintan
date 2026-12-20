@@ -13,7 +13,8 @@ passkeys, and a password manager's; coming back with a recovery key on a
 new device; a second passkey on a second device; several people talking at
 once against a real model server; a login or an SSH key used against a real
 service; a task with a shell and a real model; a machine with SELinux, which
-is expected to refuse the sockets containers are given.
+is expected to refuse the sockets containers are given; a notification on any
+real phone, or through a real push service.
 
 ## Readable on the box's disk
 
@@ -44,6 +45,9 @@ under which persona, how long and when, and how many pictures of what size.
   marks them as somebody else's except the prompt.
 - A picture is read in a process of its own, with limits on its memory and
   time. That process runs as the same account as fintan.
+- A notification goes through the browser's push service. It says only the
+  kind of notice, encrypted to the browser; the service learns when the box
+  sent one, and to which browser.
 - An approved host can be sent anything the container holds. Where several
   sites share one front end, approving one is to some extent approving that
   front end.
