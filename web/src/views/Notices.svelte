@@ -63,7 +63,7 @@
       <div class="row">
         <h3 class="grow">{n.title}</h3>
         <span class="dim small">{when(n.createdAt)}</span>
-        <button class="quiet" data-testid="notice-done" onclick={() => done(n.id)}>Done</button>
+        <button data-testid="notice-done" onclick={() => done(n.id)}>Done</button>
       </div>
       {#if n.body}<div class="body">{n.body}</div>{/if}
       <div class="small dim">

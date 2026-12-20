@@ -222,7 +222,7 @@
         <div class="row">
           <h3 class="grow">{n.title}</h3>
           <span class="dim small">{when(n.createdAt)}</span>
-          <button class="quiet" onclick={() => read(n)}>Done</button>
+          <button onclick={() => read(n)}>Done</button>
         </div>
         <div class="body">{n.body}</div>
         <div class="small dim">

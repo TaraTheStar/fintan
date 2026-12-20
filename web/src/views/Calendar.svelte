@@ -375,7 +375,7 @@
       <div class="item">
         <div class="row">
           <h3 class="grow">{n.title}</h3>
-          <button class="quiet" onclick={() => read(n.id)}>Done</button>
+          <button onclick={() => read(n.id)}>Done</button>
         </div>
         <div class="small dim">{n.body}</div>
       </div>
