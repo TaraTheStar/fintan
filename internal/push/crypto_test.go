@@ -5,11 +5,9 @@ package push
 import (
 	"bytes"
 	"crypto/ecdh"
-	"crypto/rand"
-	"crypto/sha256"
 	"testing"
 
-	"crypto/hkdf"
+	"github.com/TaraTheStar/fintan/internal/push/pushtest"
 )
 
 func mustB64(t *testing.T, s string) []byte {
@@ -155,85 +153,19 @@ func TestValidateKeysRefusesMalformed(t *testing.T) {
 
 func subscriber(t *testing.T) (*ecdh.PrivateKey, []byte) {
 	t.Helper()
-	priv, err := ecdh.P256().GenerateKey(rand.Reader)
+	b, err := pushtest.NewBrowser()
 	if err != nil {
 		t.Fatal(err)
 	}
-	auth := make([]byte, authLen)
-	if _, err := rand.Read(auth); err != nil {
-		t.Fatal(err)
-	}
-	return priv, auth
+	return b.Priv, b.Auth
 }
 
-// open is the browser's half. It lives in the test because the box never opens
-// a push body, so the package carries no decryption nothing calls, and the
-// round trip is still proven end to end.
+// open is the browser's half, from pushtest, which derives its keys afresh.
 func open(t *testing.T, body, uaPrivate, authSecret []byte) ([]byte, error) {
 	t.Helper()
-	if len(body) < headerLen {
-		t.Fatalf("body is %d bytes, shorter than the %d-byte header", len(body), headerLen)
-	}
-	salt := body[:16]
-	idlen := int(body[20])
-	asPublic := body[21 : 21+idlen]
-	record := body[21+idlen:]
-
 	priv, err := ecdh.P256().NewPrivateKey(uaPrivate)
 	if err != nil {
 		return nil, err
 	}
-	asPub, err := ecdh.P256().NewPublicKey(asPublic)
-	if err != nil {
-		return nil, err
-	}
-	shared, err := priv.ECDH(asPub)
-	if err != nil {
-		return nil, err
-	}
-	// Derived again here rather than by calling derive(), so a mistake in
-	// derive() cannot be cancelled by the same mistake on the way back.
-	prkKey, err := hkdf.Extract(sha256.New, shared, authSecret)
-	if err != nil {
-		return nil, err
-	}
-	keyInfo := append(append([]byte("WebPush: info\x00"), priv.PublicKey().Bytes()...), asPublic...)
-	ikm, err := hkdf.Expand(sha256.New, prkKey, string(keyInfo), 32)
-	if err != nil {
-		return nil, err
-	}
-	prk, err := hkdf.Extract(sha256.New, ikm, salt)
-	if err != nil {
-		return nil, err
-	}
-	cek, err := hkdf.Expand(sha256.New, prk, "Content-Encoding: aes128gcm\x00", 16)
-	if err != nil {
-		return nil, err
-	}
-	nonce, err := hkdf.Expand(sha256.New, prk, "Content-Encoding: nonce\x00", 12)
-	if err != nil {
-		return nil, err
-	}
-	gcm, err := gcmFor(cek)
-	if err != nil {
-		return nil, err
-	}
-	padded, err := gcm.Open(nil, nonce, record, nil)
-	if err != nil {
-		return nil, err
-	}
-	i := len(padded) - 1
-	for i >= 0 && padded[i] == 0 {
-		i--
-	}
-	if i < 0 || (padded[i] != 0x01 && padded[i] != 0x02) {
-		return nil, errNoDelimiter
-	}
-	return padded[:i], nil
+	return (&pushtest.Browser{Priv: priv, Auth: authSecret}).Open(body)
 }
-
-var errNoDelimiter = errString("no RFC 8188 padding delimiter")
-
-type errString string
-
-func (e errString) Error() string { return string(e) }

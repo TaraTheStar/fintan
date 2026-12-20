@@ -370,8 +370,9 @@ func (h *Home) runTask(ctx context.Context, t person.Task) {
 	}
 }
 
-// notify files a notice and tells whoever has a page open. It returns the
-// notice's id, or zero if it could not be filed.
+// notify files a notice, tells whoever has a page open, and sends a pointer
+// to it to the devices that asked. It returns the notice's id, or zero if
+// it could not be filed.
 func (h *Home) notify(n person.Notice) int64 {
 	filed, err := h.Store.AddNotice(n)
 	if err != nil {
@@ -381,6 +382,7 @@ func (h *Home) notify(n person.Notice) int64 {
 	h.Bus.Publish(KindNotice, NoticeEvent{
 		ID: filed.ID, Persona: filed.Persona, Conversation: filed.Conversation, Kind: filed.Kind, Title: filed.Title, Body: filed.Body,
 	})
+	h.daemon.pushNotice(h.person, filed)
 	return filed.ID
 }
 

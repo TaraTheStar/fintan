@@ -31,6 +31,7 @@ import (
 	"github.com/TaraTheStar/fintan/internal/bus"
 	"github.com/TaraTheStar/fintan/internal/cell"
 	"github.com/TaraTheStar/fintan/internal/person"
+	"github.com/TaraTheStar/fintan/internal/push"
 	"github.com/TaraTheStar/fintan/internal/reminders"
 	"github.com/TaraTheStar/fintan/internal/seal"
 	"github.com/TaraTheStar/fintan/internal/timing"
@@ -106,6 +107,9 @@ type Options struct {
 	// LinkClient fetches outside calendars. nil → the guarded client, which
 	// is what every box gets; the field is how a test reaches its own server.
 	LinkClient *http.Client
+	// PushClient posts to browsers' push services. nil → the guarded
+	// client, as for LinkClient.
+	PushClient *http.Client
 }
 
 // Daemon is the running box.
@@ -129,6 +133,12 @@ type Daemon struct {
 	// before the stores under them are closed.
 	turns sync.WaitGroup
 
+	// pusher sends a pointer to each notice to the browsers that asked;
+	// pushes are those on their way, and pushSlots bounds them.
+	pusher    *push.Sender
+	pushes    sync.WaitGroup
+	pushSlots chan struct{}
+
 	closeOnce sync.Once
 	closeErr  error
 }
@@ -148,10 +158,17 @@ func New(o Options) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
+	pusher, err := newPusher(st, o)
+	if err != nil {
+		st.Close()
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	d := &Daemon{
-		Box:  st,
-		opts: o,
+		Box:       st,
+		opts:      o,
+		pusher:    pusher,
+		pushSlots: make(chan struct{}, pushAtOnce),
 		// One model call at a time across the household. People take turns:
 		// the pool is first come, first served, and each person may have
 		// only a few turns in it (MaxTurnsPerPerson), so nobody waits behind
@@ -209,6 +226,7 @@ func (d *Daemon) close() error {
 	d.mu.Unlock()
 	d.cancel()
 	d.turns.Wait()
+	d.pushes.Wait()
 	if d.opts.Cells != nil {
 		d.opts.Cells.Close()
 	}
@@ -695,16 +713,9 @@ func (h *Home) Delete(conversation string) error {
 // this person's store, and whoever has a page open is told. The words are
 // the ones that were set. No model is involved.
 func (h *Home) deliver(_ context.Context, r person.Reminder) {
-	n, err := h.Store.AddNotice(person.Notice{
+	h.notify(person.Notice{
 		Persona: r.Persona, Conversation: r.Conversation,
 		Kind: person.NoticeReminder, Title: r.Title, Body: r.Body,
-	})
-	if err != nil {
-		h.daemon.log.Error("cannot file a due reminder as a notice", "id", r.ID, "err", err)
-		return
-	}
-	h.Bus.Publish(KindNotice, NoticeEvent{
-		ID: n.ID, Persona: n.Persona, Conversation: n.Conversation, Title: n.Title, Body: n.Body,
 	})
 }
 

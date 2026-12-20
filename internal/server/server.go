@@ -329,11 +329,10 @@ type authn struct {
 // reaches reports whether this device may see a persona.
 func (a *authn) reaches(persona string) bool { return a.device.Reaches(persona) }
 
-// seesNotice reports whether this device is shown a notice. One from the
-// calendar names no persona, because the calendar is its person's, and
-// every device of theirs that signs in is shown it.
+// seesNotice reports whether this device is shown a notice
+// (daemon.SeesNotice).
 func (a *authn) seesNotice(kind, persona string) bool {
-	return kind == daemon.NoticeCalendar || a.reaches(persona)
+	return daemon.SeesNotice(a.device, kind, persona)
 }
 
 // reach is the list of personas this device is limited to, or nil when it
