@@ -5,12 +5,13 @@ Used by one household. Read this before relying on it.
 ## Tried, and not tried
 
 **Tried by hand:** Chromium and Firefox on a computer, and Firefox on one
-Android phone, each with a hardware security key. Containers on one box:
+Android phone, each with a hardware security key; Safari on an iPhone with
+its built-in passkey, joined as a second device. Containers on one box:
 commands, approved hosts, kept files, and a repository cloned over HTTPS.
 
-**Not tried:** Safari and any iPhone; a phone's or computer's built-in
-passkeys, and a password manager's; coming back with a recovery key on a
-new device; a second passkey on a second device; several people talking at
+**Not tried:** Safari on a Mac; Android's or a computer's built-in passkeys,
+and a password manager's; coming back with a recovery key on a
+new device; several people talking at
 once against a real model server; a login or an SSH key used against a real
 service; a task with a shell and a real model; a machine with SELinux, which
 is expected to refuse the sockets containers are given; a notification on any
