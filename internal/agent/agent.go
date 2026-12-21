@@ -313,6 +313,11 @@ func (a *Agent) fail(err error) error {
 		// What the disk said names files on the box. It is for the log.
 		message = ErrNotKept.Error()
 	}
+	if te := (*llm.FirstTokenTimeoutError)(nil); errors.As(err, &te) {
+		// The person sees a turn that never started. What they can do is
+		// try again, and what is wrong is for whoever looks after the box.
+		message = fmt.Sprintf("The model server sent nothing back in %s, so this was given up. Try again; if it keeps happening, whoever looks after this box should check the model server.", waited(te.Wait))
+	}
 	a.publish(bus.KindError, map[string]any{"message": message})
 	a.publish(bus.KindTurnDone, map[string]any{})
 	return err
@@ -358,6 +363,13 @@ func (a *Agent) oneTurn(ctx context.Context) (content string, calls []llm.ToolCa
 			a.publish(bus.KindReasoningDelta, map[string]any{"text": ev.Text})
 		case llm.EventDone:
 			finish = ev.FinishReason
+			if t := ev.Timings; t != nil {
+				a.publish(bus.KindTimings, map[string]any{
+					"first_ms": t.FirstChunk.Milliseconds(), "total_ms": t.Elapsed.Milliseconds(),
+					"reported": t.Reported, "read": t.PromptTokens, "reused": t.CachedTokens,
+					"read_ms": t.PromptTime.Milliseconds(), "wrote": t.OutputTokens, "wrote_ms": t.OutputTime.Milliseconds(),
+				})
+			}
 		case llm.EventToolCallComplete:
 			calls = append(calls, ev.ToolCalls...)
 		case llm.EventUsage:
@@ -649,3 +661,18 @@ func clip(s string, n int) string {
 }
 
 func isRuneStart(b byte) bool { return b&0xC0 != 0x80 }
+
+// waited says a length of time the way a person would: "10 minutes", "90
+// seconds".
+func waited(d time.Duration) string {
+	switch {
+	case d >= time.Minute && d%time.Minute == 0:
+		if d == time.Minute {
+			return "a minute"
+		}
+		return fmt.Sprintf("%d minutes", d/time.Minute)
+	case d >= time.Second:
+		return fmt.Sprintf("%d seconds", d/time.Second)
+	}
+	return d.String()
+}

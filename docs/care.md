@@ -116,3 +116,15 @@ the one it is serving runs out.
 ```sh
 journalctl -u fintan -f
 ```
+
+## When answers are slow
+
+Under each answer is how long the model server took to start and how fast it
+wrote; open it for where the rest of the time went. A long start with little
+of it spent reading is the model loading, or the model server busy with
+something else. Slow writing is the model itself.
+
+While a turn waits, the bar says "Waiting for the model server" until the
+first word arrives. If nothing comes within `first_reply` under `[model]`, ten
+minutes unless set, the turn is given up and the page says so. Look at the
+model server then: whether it is running, and what its own log says.

@@ -312,7 +312,7 @@ export function cancelTouch() {
 
 // since is when this page first saw the turn at work, steps the tools it has
 // used since, and halted whether it was stopped or failed.
-const idle = Object.freeze({ text: '', thinking: '', tool: '', waiting: false, condensing: false, error: '', busy: false, since: 0, steps: 0, halted: false });
+const idle = Object.freeze({ text: '', thinking: '', tool: '', waiting: false, condensing: false, error: '', busy: false, since: 0, steps: 0, halted: false, timings: null });
 
 // begin marks a turn as under way, once.
 function begin(l) {
@@ -329,6 +329,37 @@ function finished(steps, ms, at) {
   if (!steps && ms < 20000) return [];
   const tools = steps ? ` · ${steps} tool ${steps === 1 ? 'call' : 'calls'}` : '';
   return [{ id: seamID--, role: 'done', content: `Finished${tools} · ${took(ms)}`, at }];
+}
+
+// seconds writes a short length of time to a tenth of a second, where the
+// difference between 0.4 s and 2 s is the point.
+function seconds(ms) {
+  return ms < 10000 ? `${(ms / 1000).toFixed(1)} s` : took(ms);
+}
+
+// timingsShort is the line shown under an answer: how long the model server
+// took to start, and how fast it wrote.
+export function timingsShort(d) {
+  const parts = [`started in ${seconds(d.first_ms || 0)}`];
+  if (d.reported && d.wrote && d.wrote_ms) parts.push(`${Math.round((d.wrote * 1000) / d.wrote_ms)} tokens a second`);
+  return parts.join(' · ');
+}
+
+// timingsLong says where the time went, in the model server's own figures
+// where it gave them. The wait to start is everything before the first
+// word: loading the model, other requests at the server, and reading.
+export function timingsLong(d) {
+  const out = [`The first word came ${seconds(d.first_ms || 0)} after asking; the whole reply took ${seconds(d.total_ms || 0)}.`];
+  if (d.reported) {
+    const reused = d.reused ? `, and reused ${tokens(d.reused)} it had read before` : '';
+    out.push(`The model read ${tokens(d.read || 0)} tokens in ${seconds(d.read_ms || 0)}${reused}.`);
+    if (d.wrote) out.push(`It wrote ${tokens(d.wrote)} tokens, thinking included, in ${seconds(d.wrote_ms || 0)}.`);
+    const loading = (d.first_ms || 0) - (d.read_ms || 0);
+    if (loading >= 5000) out.push(`About ${seconds(loading)} of the wait was before it began reading: loading the model, or waiting behind something else.`);
+  } else {
+    out.push('The model server did not say more.');
+  }
+  return out.join(' ');
 }
 
 // took writes a length of time the way a person would say it.
@@ -523,18 +554,30 @@ function onEvent(ev) {
         t.messages.push({ id: seamID--, role: 'note', content: why, at });
       }
       break;
+    case 'timings':
+      // Where the time of the model call that just ended went. It belongs
+      // to what that call produced, which arrives next: an answer, or the
+      // first tool it reached for.
+      if (fresh) l.timings = d;
+      break;
     case 'assistant_done':
       settleThinking();
       l.text = '';
       l.waiting = false;
-      if (fresh && (d.text || '').trim()) t.messages.push({ id: seamID--, role: 'assistant', content: d.text, at, model: modelLabel(t.conversation.model) });
+      if (fresh && (d.text || '').trim()) {
+        t.messages.push({ id: seamID--, role: 'assistant', content: d.text, at, model: modelLabel(t.conversation.model), timings: l.timings });
+        l.timings = null;
+      }
       break;
     case 'tool_start':
       settleThinking();
       // What a persona says before it reaches for a tool belongs where it
       // was said. Left as the answer in flight, it would sit under every
       // tool call that follows and read as the latest thing.
-      if (l.text.trim() && fresh) t.messages.push({ id: seamID--, role: 'assistant', content: l.text, at, model: modelLabel(t.conversation.model) });
+      if (l.text.trim() && fresh) {
+        t.messages.push({ id: seamID--, role: 'assistant', content: l.text, at, model: modelLabel(t.conversation.model), timings: l.timings });
+        l.timings = null;
+      }
       l.text = '';
       l.waiting = false;
       begin(l);
@@ -543,7 +586,10 @@ function onEvent(ev) {
       break;
     case 'tool_end':
       l.tool = '';
-      if (fresh) t.messages.push({ id: seamID--, role: 'tool', tool: d.name || '', content: d.output || '', pictures: d.pictures, at });
+      if (fresh) {
+        t.messages.push({ id: seamID--, role: 'tool', tool: d.name || '', content: d.output || '', pictures: d.pictures, at, timings: l.timings });
+        l.timings = null;
+      }
       break;
     case 'error':
       l.halted = true;
@@ -607,6 +653,7 @@ function onEvent(ev) {
       l.text = '';
       l.tool = '';
       l.waiting = false;
+      l.timings = null;
       refreshConversations().catch(() => {});
       break;
   }

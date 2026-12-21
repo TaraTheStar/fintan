@@ -268,3 +268,27 @@ func TestAnotherProcessForContainersNeedsTheDataDirectoryWritten(t *testing.T) {
 		t.Error("accepted with no data_dir")
 	}
 }
+
+// How long the box waits for the model server to answer at all: ten minutes
+// unless the file says otherwise, and never something that is not a time.
+func TestFirstReply(t *testing.T) {
+	c, err := load(t, good)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Model.FirstReplyWait() != DefaultFirstReply || DefaultFirstReply != 10*time.Minute {
+		t.Errorf("default = %s", c.Model.FirstReplyWait())
+	}
+	c, err = load(t, good+"first_reply = \"20m\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Model.FirstReplyWait() != 20*time.Minute {
+		t.Errorf("set = %s", c.Model.FirstReplyWait())
+	}
+	for _, v := range []string{"soon", "0s", "-1m"} {
+		if _, err := load(t, good+"first_reply = \""+v+"\"\n"); err == nil || !strings.Contains(err.Error(), "[model] first_reply") {
+			t.Errorf("%q: %v", v, err)
+		}
+	}
+}

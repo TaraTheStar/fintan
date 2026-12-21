@@ -37,6 +37,10 @@ set that up. Where the operator offers more than one model, you can choose.
 **A disposable conversation** has no tools, leaves no trace in memory, and is
 deleted when it ends.
 
+Under each answer is how long the model took to start and how fast it wrote.
+If an answer has not started after a few minutes, something is wrong with the
+model server and not with you: tell whoever runs the box.
+
 ## Pictures
 
 Where the model can see, press the picture button beside the message box, or paste a

@@ -329,6 +329,10 @@ func serve(args []string) error {
 			// server that has stopped answering would stop everybody. A stream
 			// that goes quiet for this long is given up on.
 			StallTimeout: 3 * time.Minute,
+			// The wait for the first word is otherwise open, and a model
+			// server that has stopped answering would hold that one call,
+			// and everybody behind it, for ever.
+			FirstTokenTimeout: cfg.Model.FirstReplyWait(),
 			// A local model can fall into repeating itself, in its thinking or
 			// its answer, until it runs out of tokens. With one call at a time
 			// that holds up the household, so the stream is cut when it starts.

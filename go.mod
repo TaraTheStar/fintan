@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	codeberg.org/readeck/go-readability/v2 v2.1.3
 	github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3
-	github.com/TaraTheStar/azoth v1.2.0
+	github.com/TaraTheStar/azoth v1.3.0
 	github.com/emersion/go-ical v0.0.0-20261112170022-46c5b53a1723
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/pelletier/go-toml/v2 v2.4.3
