@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/TaraTheStar/azoth/llm"
 	"github.com/TaraTheStar/fintan/internal/bank"
@@ -607,5 +608,53 @@ func TestARepeatingModelIsStoppedAndRunsNoTools(t *testing.T) {
 	msgs, _ := st.Messages(a.conversation)
 	if last := msgs[len(msgs)-1]; last.Role != "assistant" || len(last.ToolCalls) != 0 {
 		t.Errorf("the last message = %+v", last)
+	}
+}
+
+// A model server that never answered ends the turn with words a person can
+// act on, not the client's, and the turn is closed.
+func TestAModelServerThatNeverAnsweredIsSaidPlainly(t *testing.T) {
+	fake := &llmtest.Fake{Turns: []llmtest.Turn{{Err: &llm.FirstTokenTimeoutError{Wait: 10 * time.Minute}}}}
+	a, _, _, b := testAgent(t, fake, 5)
+	events, cancel := b.Subscribe(0)
+	defer cancel()
+	if err := a.Submit(context.Background(), "hello"); !errors.Is(err, llm.ErrFirstTokenTimeout) {
+		t.Fatalf("Submit = %v", err)
+	}
+	kinds, data := drain(events)
+	if len(data[bus.KindError]) != 1 || !strings.Contains(data[bus.KindError][0], "sent nothing back in 10 minutes") ||
+		!strings.Contains(data[bus.KindError][0], "check the model server") {
+		t.Errorf("error events = %v", data[bus.KindError])
+	}
+	if kinds[len(kinds)-1] != bus.KindTurnDone {
+		t.Errorf("the turn was not closed: %v", kinds)
+	}
+}
+
+// Each call to the model says where its time went, and says it with no
+// words of the conversation in it.
+func TestEachModelCallSaysWhereItsTimeWent(t *testing.T) {
+	fake := &llmtest.Fake{Turns: []llmtest.Turn{{Text: "a secret answer", Timings: &llm.Timings{
+		FirstChunk: 1500 * time.Millisecond, Elapsed: 4 * time.Second, Reported: true,
+		PromptTokens: 120, CachedTokens: 900, PromptTime: 1200 * time.Millisecond, OutputTokens: 80, OutputTime: 2 * time.Second,
+	}}}}
+	a, _, _, b := testAgent(t, fake, 5)
+	events, cancel := b.Subscribe(0)
+	defer cancel()
+	if err := a.Submit(context.Background(), "a secret question"); err != nil {
+		t.Fatal(err)
+	}
+	_, data := drain(events)
+	if len(data[bus.KindTimings]) != 1 {
+		t.Fatalf("timings events = %v", data[bus.KindTimings])
+	}
+	got := data[bus.KindTimings][0]
+	for _, want := range []string{`"first_ms":1500`, `"total_ms":4000`, `"reported":true`, `"read":120`, `"reused":900`, `"read_ms":1200`, `"wrote":80`, `"wrote_ms":2000`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("timings %s lack %s", got, want)
+		}
+	}
+	if strings.Contains(got, "secret") {
+		t.Errorf("timings carry words: %s", got)
 	}
 }

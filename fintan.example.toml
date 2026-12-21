@@ -51,6 +51,11 @@ context_window = 32000
 # The most tokens one reply may run to. Left out, the endpoint decides.
 # max_tokens = 4096
 
+# How long to wait for the model server to send anything back before giving
+# up on the turn and saying so. It covers loading a model and reading a long
+# conversation, so keep it generous. Left out, ten minutes.
+# first_reply = "10m"
+
 # Whether the model can see. With it set, people can send pictures with what
 # they say. Set it only for a model that takes images as well as text: the
 # endpoint does not say, and one that cannot see refuses or ignores them.

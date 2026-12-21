@@ -80,6 +80,13 @@ const (
 	// KindCompacting says a person asked for this chat to be condensed and
 	// the model is writing the summary. A turn_done follows when it ends.
 	KindCompacting = "compacting" // {}
+
+	// KindTimings says where the time of one call to the model went, so a
+	// person can tell a model server that was slow to start from a model
+	// that was slow to write. first_ms and total_ms are measured by the box;
+	// the counts and the times beside them are the model server's own, sent
+	// only when reported is true. It carries no words.
+	KindTimings = "timings" // {first_ms, total_ms, reported, read, reused, read_ms, wrote, wrote_ms}
 )
 
 // Bus fans events out to subscribers. A subscriber that has fallen a full

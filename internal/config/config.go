@@ -77,7 +77,22 @@ type Model struct {
 	// The endpoint does not say it. Set for a model that cannot, every turn
 	// of a conversation with a picture in it fails.
 	Images bool `toml:"images"`
+	// FirstReply is how long to wait for the model server to send anything
+	// back, such as "10m", before the turn is given up. It covers loading a
+	// model and reading a long conversation, so it is generous. It applies to
+	// every listed model.
+	FirstReply string `toml:"first_reply"`
+
+	firstReply time.Duration
 }
+
+// DefaultFirstReply is long enough for a large model to load and read a full
+// window, and short enough that a model server that has stopped answering
+// does not hold up the household's one model call for long.
+const DefaultFirstReply = 10 * time.Minute
+
+// FirstReplyWait is first_reply as read.
+func (m Model) FirstReplyWait() time.Duration { return m.firstReply }
 
 // Listed is one more model at the same endpoint. The list is how an operator
 // decides what is offered, and it carries each model's window because the
@@ -217,10 +232,10 @@ func (c *Containers) resolve() error {
 	if c.CPUs < 0.1 {
 		return errors.New("[containers] cpus is under 0.1")
 	}
-	if c.commandTimeout, err = span("command_timeout", c.CommandTimeout, DefaultCommandTimeout); err != nil {
+	if c.commandTimeout, err = span("[containers] command_timeout", c.CommandTimeout, DefaultCommandTimeout); err != nil {
 		return err
 	}
-	if c.idle, err = span("idle", c.Idle, DefaultContainerIdle); err != nil {
+	if c.idle, err = span("[containers] idle", c.Idle, DefaultContainerIdle); err != nil {
 		return err
 	}
 	if c.AtOnce == 0 {
@@ -261,7 +276,7 @@ func span(name, v string, def time.Duration) (time.Duration, error) {
 	}
 	d, err := time.ParseDuration(strings.TrimSpace(v))
 	if err != nil || d < time.Second {
-		return 0, fmt.Errorf("[containers] %s is not a length of time such as \"10m\"", name)
+		return 0, fmt.Errorf("%s is not a length of time such as \"10m\"", name)
 	}
 	return d, nil
 }
@@ -347,6 +362,10 @@ func (c *Config) resolve() error {
 	}
 	if err := checkCompactAt(c.Model.CompactAt, c.Model.ContextWindow); err != nil {
 		return fmt.Errorf("[model] %w", err)
+	}
+	var err error
+	if c.Model.firstReply, err = span("[model] first_reply", c.Model.FirstReply, DefaultFirstReply); err != nil {
+		return err
 	}
 	seen := map[string]bool{c.Model.Name: true}
 	for _, m := range c.Models {

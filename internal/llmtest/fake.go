@@ -25,6 +25,9 @@ type Turn struct {
 	// some llama.cpp builds send no usage at all, and anything budgeting
 	// against a context window has to cope with both.
 	Usage llm.MessageUsage
+	// Timings, when set, rides on the done event, as the OpenAI client's
+	// does.
+	Timings *llm.Timings
 }
 
 // Call builds a tool-call literal compactly; tests construct many.
@@ -83,7 +86,7 @@ func (f *Fake) Chat(_ context.Context, req llm.ChatRequest) (<-chan llm.Event, e
 		if turn.Finish != "" {
 			finish = turn.Finish
 		}
-		ch <- llm.Event{Type: llm.EventDone, FinishReason: finish}
+		ch <- llm.Event{Type: llm.EventDone, FinishReason: finish, Timings: turn.Timings}
 	}()
 	return ch, nil
 }

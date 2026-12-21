@@ -206,6 +206,10 @@ label { display: block; font-size: .86rem; color: var(--fg-dim); margin-bottom: 
 .when { display: block; font-size: .7rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
 .msg.user .when { text-align: right; margin-top: .15rem; }
 .msg.assistant + .when { margin-top: -.6rem; }
+.when + .timings { margin-top: -.6rem; }
+.timings { font-size: .7rem; color: var(--fg-dim); font-variant-numeric: tabular-nums; }
+.timings summary { cursor: pointer; width: fit-content; }
+.timings p { margin: .2rem 0 0; max-width: 60ch; }
 .seam.day { border-top: 0; padding-top: 0; }
 .msg.tool { font-size: .8rem; color: var(--fg-dim); }
 .msg.tool summary { cursor: pointer; font-family: "JetBrains Mono", monospace; }

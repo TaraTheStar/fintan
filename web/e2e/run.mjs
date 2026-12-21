@@ -95,7 +95,9 @@ function scripted() {
         res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`);
       const text = (s) => {
         for (const word of s.split(/(?<= )/)) chunk({ content: word });
-        chunk({}, 'stop');
+        // The last chunk carries llama.cpp's account of where the time went.
+        const timings = { cache_n: 900, prompt_n: 50, prompt_ms: 120, predicted_n: 12, predicted_ms: 300 };
+        res.write(`data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], timings })}\n\n`);
       };
       const tool = (name, args) => {
         chunk({ tool_calls: [{ index: 0, id: 'call_' + calls.length, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
@@ -108,6 +110,12 @@ function scripted() {
         text('## Summary\nThey talked about the kiln.');
         res.write('data: [DONE]\n\n');
         res.end();
+        return;
+      }
+      if (/say nothing at all/.test(said)) {
+        // A model server that took the request and never sends a word of
+        // the reply, until the box gives up and hangs up.
+        res.flushHeaders();
         return;
       }
       if (/never finish/.test(said)) {
@@ -222,6 +230,7 @@ async function startBox(model) {
     model.contextWindow ? `context_window = ${model.contextWindow}` : '',
     model.label ? `label = ${JSON.stringify(model.label)}` : '',
     model.images ? 'images = true' : '',
+    model.firstReply ? `first_reply = ${JSON.stringify(model.firstReply)}` : '',
     // Two more models at the same endpoint: one anybody may choose, one the
     // operator has to offer.
     ...(model.others ? ['[[models]]', 'model = "second"', 'label = "Second"', 'context_window = 16000', '[[models]]', 'model = "kept"', 'label = "Kept back"', 'context_window = 16000', 'restricted = true'] : []),
@@ -387,7 +396,7 @@ async function say(page, text, timeout = 30000) {
 
 async function scriptedRun(browser) {
   const model = await scripted();
-  const box = await startBox({ endpoint: `http://127.0.0.1:${model.port}/v1`, name: 'scripted', label: 'Scripted', contextWindow: 32000, others: true });
+  const box = await startBox({ endpoint: `http://127.0.0.1:${model.port}/v1`, name: 'scripted', label: 'Scripted', contextWindow: 32000, others: true, firstReply: '3s' });
   const watch = (lastWatch = { foreign: [], errors: [] });
   try {
     console.log('joining');
@@ -452,6 +461,19 @@ async function scriptedRun(browser) {
     const after = await say(ada.page, 'still there?');
     check(after.includes('still there?'), 'the conversation goes on after a stop');
     check((await ada.page.locator('[data-testid=finished]').count()) === 0 && (await ada.page.title()) === 'fintan', 'a quick answer and a stopped one end without ceremony');
+    const timed = ada.page.locator('.msg.assistant + .when + [data-testid=timings]').last();
+    check(/^started in \d+\.\d s · 40 tokens a second$/.test((await timed.locator('summary').innerText()).trim()), 'an answer says how long the model took to start and how fast it wrote');
+    await timed.locator('summary').click();
+    await shot(ada.page, 'timings');
+    check(/read 50 tokens in 0\.1 s, and reused 900/.test(await timed.innerText()), 'and opens to say where the time went');
+    console.log('a model server that never answers');
+    await ada.page.fill('[data-testid=composer]', 'say nothing at all');
+    await ada.page.click('[data-testid=send]');
+    await ada.page.waitForSelector('[data-testid=busy]:has-text("Waiting for the model server")');
+    check(true, 'before anything arrives, the bar says it is the model server being waited for');
+    await ada.page.waitForSelector('.notice-bar.bad:has-text("sent nothing back in 3 seconds")', { timeout: 15000 });
+    check((await ada.page.locator('[data-testid=busy]').count()) === 0, 'it is given up after first_reply, said plainly, and the turn ends');
+    check((await say(ada.page, 'and now?')).includes('and now?'), 'and the next message is answered');
     console.log('the context, and condensing it');
     const meter = ada.page.locator('[data-testid=meter]');
     check(/^[\d.]+k? \/ [\d.]+k/.test((await meter.innerText()).trim()), 'the chat shows how full the model\'s window is, and where it is condensed');

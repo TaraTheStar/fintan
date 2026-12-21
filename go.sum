@@ -4,8 +4,8 @@ github.com/JohannesKaufmann/dom v0.3.2 h1:CjSRebPHuAIPrTsUt49gE40LLMhiDirSXDvg7U
 github.com/JohannesKaufmann/dom v0.3.2/go.mod h1:ZLEk6atTfDYlJEReFysbpcBJB3YH0xGO++cSY2FkZp0=
 github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3 h1:b9aamporbpW49+NVHyX2C8A1Bj9fTARzXXIfwDnmKKs=
 github.com/JohannesKaufmann/html-to-markdown/v2 v2.5.3/go.mod h1:D3iNxA5m4FzrOQmupbPS2g5l6j5bdTWw+b5VHexnTXI=
-github.com/TaraTheStar/azoth v1.2.0 h1:jv6u9CN/PQpGMNqcUdXiuWz9emF2z+9TDvw0k4iNiKs=
-github.com/TaraTheStar/azoth v1.2.0/go.mod h1:KhlOKI/1aZmQ0gt5so9tjgSkMI60JXxlG4mCpSBHR8w=
+github.com/TaraTheStar/azoth v1.3.0 h1:LmBhZiKP/pBCfROAaDSYuUYo19vzjd0m8VGLpovW7jg=
+github.com/TaraTheStar/azoth v1.3.0/go.mod h1:crc/MgjK1hHvpZFHnqRHS1QyuactziNW5Le6mvyp2bc=
 github.com/andybalholm/cascadia v1.3.5 h1:RLjq12WJy58dN6eCIQrz0bAGZkztHWsEPFxP53Y7Ms8=
 github.com/andybalholm/cascadia v1.3.5/go.mod h1:BLRmbRjpEtNKieZOCCvYj4RqN+KRA41GBe/5O+G93kM=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=

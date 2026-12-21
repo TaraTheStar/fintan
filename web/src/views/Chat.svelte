@@ -4,7 +4,7 @@
   import { render } from '../lib/markdown.js';
   import Picture from './Picture.svelte';
   import PushOffer from './PushOffer.svelte';
-  import { app, go, guard, liveOf, loadOlder, loadTranscript, personaName, refreshConversations, send, tokens, touch } from '../lib/state.svelte.js';
+  import { app, go, guard, liveOf, loadOlder, loadTranscript, personaName, refreshConversations, send, timingsLong, timingsShort, tokens, touch } from '../lib/state.svelte.js';
 
   let { id } = $props();
 
@@ -406,6 +406,8 @@
   );
 </script>
 
+<!-- Where the time of the model call behind a message went: one line, opened for the rest. -->
+{#snippet timings(m)}{#if m.timings}<details class="timings" data-testid="timings"><summary>{timingsShort(m.timings)}</summary><p>{timingsLong(m.timings)}</p></details>{/if}{/snippet}
 {#snippet pictures(m)}{#if m.pictures?.length}<span class="pictures">{#each m.pictures as p (p.number)}<Picture src={picture(p)} name={`Picture ${p.number}${p.origin ? `, ${p.origin}` : ''}`} width={p.width} height={p.height} />{/each}</span>{/if}{/snippet}
 
 <section class="chat">
@@ -701,6 +703,7 @@
           <!-- render() reduces the markup to a short list of harmless elements -->
           <div class="msg assistant md">{@html render(m.content)}</div>
           {#if clock(m.at)}<time class="when" datetime={m.at}>{clock(m.at)}{#if m.model && models.length > 1}&nbsp;· {m.model}{/if}</time>{/if}
+          {@render timings(m)}
         {:else if m.role === 'tool'}
           <details class="msg tool">
             <summary>used {m.tool || 'a tool'}</summary>
@@ -709,6 +712,7 @@
           {#if m.id === offerAt && !conv?.disposable}<PushOffer />{/if}
           <!-- What it looked at is in the open: its person sees what it saw. -->
           {@render pictures(m)}
+          {@render timings(m)}
         {:else if m.role === 'thinking'}
           <details class="msg tool thinking">
             <summary>thought</summary>
@@ -747,7 +751,8 @@
           {:else if live.tool}Using {live.tool}
           {:else if live.waiting}Waiting for the model, which is answering somebody else
           {:else if live.text}Writing
-          {:else}Thinking
+          {:else if live.thinking}Thinking
+          {:else}Waiting for the model server
           {/if}
         </span>
         <span class="dim">{#if live.steps}{live.steps} tool {live.steps === 1 ? 'call' : 'calls'} · {/if}{elapsed}</span>
