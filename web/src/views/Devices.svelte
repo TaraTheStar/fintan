@@ -44,13 +44,15 @@
   }
 
   // Only this device's own passkey can be replaced from here: the new one
-  // is made by the authenticator in front of its person.
+  // is made by the authenticator in front of its person. It is offered,
+  // never pressed: a browser cannot tell beforehand whether its
+  // authenticator can make one, and few can.
   async function renew() {
     error = '';
     try {
       await renewPasskey();
     } catch (err) {
-      error = `No post-quantum passkey was made (${err.message}), so this device keeps its passkey.`;
+      error = `No post-quantum passkey was made, so this device keeps its passkey and still approves as before. ${err.message}`;
       await refreshMe().catch(() => {});
     }
     await load();
@@ -141,8 +143,13 @@
         {d.postQuantum
           ? 'Its passkey is post-quantum: it signs with ML-DSA.'
           : 'Its passkey is not post-quantum: it signs with P-256.'}
+        {#if !d.postQuantum && d.pqTried}Making one was tried, and none was made.{/if}
         {#if d.current && !d.postQuantum}
-          <button class="quiet" data-testid="device-renew" onclick={renew}>Make a post-quantum passkey</button>
+          <div>
+            A passkey that signs with ML-DSA cannot be forged by whoever might one day break P-256. This one approves
+            making it, and then stops working here. Few passkey managers and security keys can make one yet.
+            <button class="quiet" data-testid="device-renew" onclick={renew}>Make a post-quantum passkey</button>
+          </div>
         {/if}
       </div>
       {#if d.push === 'on'}

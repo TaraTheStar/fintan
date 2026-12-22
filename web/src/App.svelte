@@ -4,7 +4,6 @@
   import Join from './views/Join.svelte';
   import Locked from './views/Locked.svelte';
   import Recovery from './views/Recovery.svelte';
-  import Renew from './views/Renew.svelte';
   import SignIn from './views/SignIn.svelte';
   import Shell from './views/Shell.svelte';
   import Touch from './views/Touch.svelte';
@@ -31,10 +30,6 @@
        made. A device limited to some personas does not choose for them. -->
   {#if app.me.recovery.choice === '' && !app.me.device.narrowed}
     <Recovery gate />
-  <!-- A device whose passkey signs with P-256 is taken once through making
-       one that signs with ML-DSA in its place. -->
-  {:else if !app.me.device.postQuantum && !app.me.device.pqTried}
-    <Renew gate />
   {:else}
     <Shell />
   {/if}

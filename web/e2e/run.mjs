@@ -351,7 +351,7 @@ async function join(d, link, names, back = 'none') {
 // once it has been made leaves a new device signed in and locked, and one
 // more touch opens it.
 async function opened(page) {
-  const inside = '.shell, [data-testid=recovery], [data-testid=renew-gate]';
+  const inside = '.shell, [data-testid=recovery]';
   await page.waitForSelector(inside + ', [data-testid=unlock]');
   if (await page.locator('[data-testid=unlock]').count()) {
     await page.click('[data-testid=unlock]');
@@ -1656,34 +1656,36 @@ async function scriptedRun(browser) {
       return d;
     };
     const pqLineOf = (page, name) => page.locator('.item', { hasText: name }).locator('[data-testid=device-pq]').innerText();
+    const renewFrom = async (d, name) => {
+      await d.page.goto(box.origin + '/#/devices');
+      await d.page.waitForSelector(`h3:has-text("${name}")`);
+      await d.page.click('[data-testid=device-renew]');
+      await approve(d.page, 'post-quantum passkey');
+    };
     const older = await p256('older laptop');
-    check((await older.page.locator('[data-testid=renew-gate]').count()) === 1, 'a device that joined with a P-256 passkey is taken first to making a post-quantum one');
-    await shot(older.page, 'renew-gate');
-    await older.page.click('[data-testid=renew]');
-    await approve(older.page, 'post-quantum passkey');
-    await older.page.waitForSelector('.shell');
+    check((await older.page.locator('.shell').count()) === 1, 'a device that joined with a P-256 passkey is not stopped on the way in');
     await older.page.goto(box.origin + '/#/devices');
     await older.page.waitForSelector('h3:has-text("older laptop")');
-    check(/is post-quantum: it signs with ML-DSA/.test(await pqLineOf(older.page, 'older laptop')), 'its passkey is replaced by one that signs with ML-DSA');
+    check(/not post-quantum/.test(await pqLineOf(older.page, 'older laptop')), 'Devices says its passkey is not post-quantum');
+    await shot(older.page, 'devices-p256');
+    await renewFrom(older, 'older laptop');
+    await older.page.waitForSelector('.item:has-text("older laptop") [data-testid=device-pq]:has-text("is post-quantum: it signs with ML-DSA")');
+    check(/is post-quantum: it signs with ML-DSA/.test(await pqLineOf(older.page, 'older laptop')), 'asked for, its passkey is replaced by one that signs with ML-DSA');
     await older.page.locator('.item', { hasText: 'older laptop' }).locator('text=Remove').click();
     await approve(older.page, '"older laptop"');
     await older.page.waitForSelector('[data-testid=signin]');
     check((await older.page.evaluate(async () => (await fetch('/api/me')).status)) === 401, 'and the new passkey approves');
 
     const stuck = await p256('security key', -1000);
-    await stuck.page.click('[data-testid=renew]');
-    await approve(stuck.page, 'post-quantum passkey');
-    await stuck.page.waitForSelector('[data-testid=renew-failed]');
+    await renewFrom(stuck, 'security key');
+    await stuck.page.waitForSelector('p.bad:has-text("No post-quantum passkey was made")');
     check(true, 'an authenticator that cannot make one is said to have made none');
-    await stuck.page.click('[data-testid=renew-done]');
-    await stuck.page.waitForSelector('.shell');
+    check(/not post-quantum/.test(await pqLineOf(stuck.page, 'security key')), 'it keeps its P-256 passkey');
+    check(/was tried, and none was made/.test(await pqLineOf(stuck.page, 'security key')), 'and Devices says it was tried');
+    check((await stuck.page.locator('.item', { hasText: 'security key' }).locator('[data-testid=device-renew]').count()) === 1, 'and offers to try again');
     await stuck.page.reload();
     await stuck.page.waitForSelector('.shell');
-    check((await stuck.page.locator('[data-testid=renew-gate]').count()) === 0, 'and it is not asked again');
-    await stuck.page.goto(box.origin + '/#/devices');
-    await stuck.page.waitForSelector('h3:has-text("security key")');
-    check(/not post-quantum/.test(await pqLineOf(stuck.page, 'security key')), 'it keeps its P-256 passkey');
-    check((await stuck.page.locator('.item', { hasText: 'security key' }).locator('[data-testid=device-renew]').count()) === 1, 'and Devices offers to try again');
+    check(true, 'and it is still let in');
 
     check(watch.foreign.length === 0, 'through all of it, nothing was requested from another site');
     // The refusals are the walk's own: asking for what a device may not
