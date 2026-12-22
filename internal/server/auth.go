@@ -454,9 +454,9 @@ func (s *Server) handleJoinBegin(w http.ResponseWriter, r *http.Request) {
 			"user": map[string]string{
 				"id": b64([]byte(p.personID)), "name": p.personName, "displayName": p.personName,
 			},
-			// One key type: ES256. It is the one every platform authenticator
-			// makes and the only one the verifier accepts.
-			"pubKeyCredParams": []map[string]any{{"type": "public-key", "alg": -7}},
+			// ML-DSA-65 first, which an authenticator that can make one
+			// does, and ES256, which every platform authenticator makes.
+			"pubKeyCredParams": credParams(),
 			// A discoverable credential, so signing in starts from the
 			// passkey the browser offers and nobody types a name.
 			"authenticatorSelection": map[string]any{
@@ -865,4 +865,14 @@ func (s *Server) handleUnlockFinish(w http.ResponseWriter, r *http.Request, a *a
 		return
 	}
 	writeLock(w, lock)
+}
+
+// credParams is the key types a registration offers, in the order the
+// verifier prefers them.
+func credParams() []map[string]any {
+	out := make([]map[string]any, 0, len(webauthn.Algorithms))
+	for _, alg := range webauthn.Algorithms {
+		out = append(out, map[string]any{"type": "public-key", "alg": alg})
+	}
+	return out
 }

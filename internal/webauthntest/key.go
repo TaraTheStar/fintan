@@ -10,6 +10,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/hmac"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -22,6 +23,9 @@ import (
 // Key is one passkey on one authenticator.
 type Key struct {
 	priv *ecdsa.PrivateKey
+	// pq is set for a passkey that signs with ML-DSA-65, and priv then is
+	// not used.
+	pq *mldsa.PrivateKey
 	// ID is the credential id.
 	ID []byte
 	// Count is the signature counter, advanced on every assertion.
@@ -60,6 +64,18 @@ func New() *Key {
 	return &Key{priv: priv, ID: id, seed: seed}
 }
 
+// NewMLDSA makes a passkey that signs with ML-DSA-65, as an authenticator
+// does that can when it is offered.
+func NewMLDSA() *Key {
+	k := New()
+	pq, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		panic(err)
+	}
+	k.pq = pq
+	return k
+}
+
 // Secret is what the passkey answers when asked for a secret with a salt,
 // as the PRF extension has it: the same salt always gives the same secret,
 // and no other passkey gives it. nil for a passkey that gives none.
@@ -84,6 +100,13 @@ func (k *Key) flags() byte {
 }
 
 func (k *Key) cose() []byte {
+	if k.pq != nil {
+		out, err := cbor.Marshal(map[int]any{1: 7, 3: -49, -1: k.pq.PublicKey().Bytes()})
+		if err != nil {
+			panic(err)
+		}
+		return out
+	}
 	pub, err := k.priv.PublicKey.ECDH()
 	if err != nil {
 		panic(err)
@@ -137,7 +160,15 @@ func (k *Key) Assert(rpID, origin string, challenge []byte) (authenticatorData, 
 	ad := authData(rpID, k.flags(), k.Count)
 	cd := clientData("webauthn.get", challenge, origin)
 	ch := sha256.Sum256(cd)
-	digest := sha256.Sum256(append(append([]byte{}, ad...), ch[:]...))
+	signed := append(append([]byte{}, ad...), ch[:]...)
+	if k.pq != nil {
+		sig, err := k.pq.Sign(rand.Reader, signed, &mldsa.Options{})
+		if err != nil {
+			panic(err)
+		}
+		return ad, cd, sig
+	}
+	digest := sha256.Sum256(signed)
 	sig, err := ecdsa.SignASN1(rand.Reader, k.priv, digest[:])
 	if err != nil {
 		panic(err)

@@ -798,6 +798,10 @@ async function scriptedRun(browser) {
     await ada.page.waitForSelector('h3:has-text("phone")');
     const secretLine = (name) => ada.page.locator('.item', { hasText: name }).locator('[data-testid=device-secret]').innerText();
     check(/with its passkey/.test(await secretLine('laptop')), 'Devices says a device opens conversations with its passkey');
+    // Chromium's virtual authenticator makes ML-DSA-65 when it is offered
+    // first, so every passkey made here signs with it.
+    const pqLine = await ada.page.locator('.item', { hasText: 'laptop' }).locator('[data-testid=device-pq]').innerText();
+    check(/is post-quantum: it signs with ML-DSA/.test(pqLine), 'a passkey offered ML-DSA first is made with it, signs in with it, and Devices says so');
     const phoneLine = await secretLine('phone');
     check(/key its browser keeps/.test(phoneLine) && /gave no secret/.test(phoneLine), 'and says when one keeps a key of its own because its passkey gives none');
     const kept = await phone.page.evaluate(
