@@ -803,7 +803,7 @@
       {/if}
       <div class="inner">
         {#if someSee}
-          <button type="button" class="quiet icon" data-testid="picture-pick" aria-label="Add a picture" title="Send a picture with your message" onclick={() => (sees ? picker.click() : (error = blind()))}>
+          <button type="button" class="quiet icon" data-testid="picture-pick" data-sees={sees} aria-label="Add a picture" title="Send a picture with your message" onclick={() => (sees ? picker.click() : (error = blind()))}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5" /><circle cx="8.5" cy="9.5" r="1.6" /><path d="M3.5 17l5-5 4 4 2.5-2.5 5.5 5.5" /></svg>
           </button>
           <!-- The formats are named, and not any image: a phone that keeps
