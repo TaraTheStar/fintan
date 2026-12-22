@@ -116,7 +116,7 @@ type Options struct {
 	Store        Store // nil ⇒ nothing is persisted
 	Bus          *bus.Bus
 	ToolCtx      *tools.Context
-	MaxTurns     int    // 0 → 25
+	MaxTurns     int    // 0 → DefaultMaxTurns
 	System       string // "" → Conduct alone
 	Conversation string
 	// Persona is the persona the conversation was opened under. Live
@@ -148,7 +148,7 @@ type Options struct {
 // New builds the agent, loading prior history from the store.
 func New(o Options) (*Agent, error) {
 	if o.MaxTurns == 0 {
-		o.MaxTurns = 25
+		o.MaxTurns = DefaultMaxTurns
 	}
 	if o.System == "" {
 		o.System = Conduct
@@ -222,13 +222,13 @@ func (a *Agent) Once(ctx context.Context, text string, pics ...person.NewPicture
 
 	for turn := 0; turn < a.maxTurns; turn++ {
 		// Before the request, not after the submission: a single message can
-		// open twenty-five rounds of tool calls, and a tool returning a page
+		// open dozens of rounds of tool calls, and a tool returning a page
 		// each time will walk into the window without another word from the
 		// person. Checking here is what protects a long *run*, not just a
 		// long *conversation*.
 		a.maybeCompact(ctx)
 
-		content, calls, finish, err := a.oneTurn(ctx)
+		content, calls, finish, err := a.oneTurn(ctx, false)
 		if err != nil && errors.Is(ctx.Err(), context.Canceled) {
 			// Stopped by its person. What was written so far is theirs to
 			// keep, and nothing it was about to do is done.
@@ -268,7 +268,56 @@ func (a *Agent) Once(ctx context.Context, text string, pics ...person.NewPicture
 			used++
 		}
 	}
-	return "", a.fail(fmt.Errorf("gave up after %d tool rounds", a.maxTurns))
+	return a.windUp(ctx)
+}
+
+// DefaultMaxTurns is how many model calls one message may run to before the
+// turn is wound up. It is a backstop, not a judgement that the work is done:
+// a model looping inside one answer is cut off by the client's loop guard,
+// and its person can stop a turn at any time. What it bounds is a model that
+// keeps finding something else to look at, which holds the one model call
+// the household shares.
+const DefaultMaxTurns = 100
+
+// ErrOutOfRounds is returned for a turn that used every round it was allowed
+// and was wound up before its work was done.
+var ErrOutOfRounds = errors.New("the turn used every tool round it was allowed")
+
+// windUpNote is put to the model, with no tools offered, once a turn has used
+// its rounds.
+const windUpNote = "You have used every tool call this message allows, and no more can be made. " +
+	"Tell your person, briefly, what you have done so far, what is left, and that they can say to go on. " +
+	"Do not call a tool."
+
+// windUp ends a turn that ran out of rounds with an answer rather than an
+// error. Everything the tools returned is already in the conversation, so
+// the person's next message carries on from where this stopped; what they
+// need from this turn is to know where that is.
+func (a *Agent) windUp(ctx context.Context) (string, error) {
+	a.maybeCompact(ctx)
+	content, _, finish, err := a.oneTurn(ctx, true)
+	if err != nil && errors.Is(ctx.Err(), context.Canceled) {
+		return "", a.stopped("person", content, ctx.Err())
+	}
+	if err != nil {
+		return "", a.fail(err)
+	}
+	if finish == llm.FinishRepetition {
+		return "", a.stopped("repeating", content, ErrRepeating)
+	}
+	if strings.TrimSpace(content) != "" {
+		// Any call the model wrote anyway is dropped: a call kept without
+		// its result is one a model server refuses on every later turn.
+		if err := a.append(llm.Message{Role: "assistant", Content: content}); err != nil {
+			return "", a.fail(err)
+		}
+		a.publish(bus.KindAssistantDone, map[string]any{"text": content})
+	}
+	// Like any turn cut short, it does not claim to have finished: the
+	// work it was doing is not done.
+	a.publish(bus.KindStopped, map[string]any{"reason": "rounds"})
+	a.publish(bus.KindTurnDone, map[string]any{})
+	return content, ErrOutOfRounds
 }
 
 // notRun answers each call a stopped turn never made. The message that asked
@@ -323,11 +372,12 @@ func (a *Agent) fail(err error) error {
 	return err
 }
 
-// oneTurn streams one completion, returning accumulated text and calls.
+// oneTurn streams one completion, returning accumulated text and calls. A
+// last call offers no tools and tells the model why (windUp).
 //
 // On an error it still returns the text that had arrived, so that a turn its
 // person stopped keeps what was written.
-func (a *Agent) oneTurn(ctx context.Context) (content string, calls []llm.ToolCall, finish string, err error) {
+func (a *Agent) oneTurn(ctx context.Context, last bool) (content string, calls []llm.ToolCall, finish string, err error) {
 	msgs := make([]llm.Message, 0, len(a.history)+2)
 	msgs = append(msgs, llm.Message{Role: "system", Content: a.system})
 	msgs = append(msgs, a.replay()...)
@@ -344,10 +394,13 @@ func (a *Agent) oneTurn(ctx context.Context) (content string, calls []llm.ToolCa
 	if block := a.situation.Block(a.persona); block != "" {
 		msgs = append(msgs, llm.Message{Role: "system", Content: block})
 	}
+	if last {
+		msgs = append(msgs, llm.Message{Role: "system", Content: windUpNote})
+	}
 
 	var text strings.Builder
 	req := llm.ChatRequest{Messages: msgs}
-	if a.registry != nil {
+	if a.registry != nil && !last {
 		req.Tools = a.registry.ToolDefs()
 	}
 	for ev, err := range llm.Stream(ctx, a.client, req) {

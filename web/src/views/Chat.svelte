@@ -78,6 +78,19 @@
     }
   }
 
+  // Carries on a turn that used every tool call one message allows. What its
+  // tools returned is already in the conversation, so this is all it takes.
+  async function goOn() {
+    if (live.busy || ended) return;
+    error = '';
+    try {
+      await send(id, 'Go on.');
+      scrollDown();
+    } catch (err) {
+      error = err.message;
+    }
+  }
+
   // The pictures that go with the next message. Each is sent to the box when
   // it is picked, so that what is shown here is the copy the model will be
   // given, and it waits there until the message is sent.
@@ -723,7 +736,12 @@
         {:else if m.role === 'cleared'}
           <div class="seam">fresh start: the persona does not see what is above this line</div>
         {:else if m.role === 'note'}
-          <div class="seam">{m.content}</div>
+          <div class="seam">
+            {m.content}
+            {#if m.goOn && i === messages.length - 1 && !live.busy && !ended}
+              <button class="quiet" data-testid="go-on" onclick={goOn}>Go on</button>
+            {/if}
+          </div>
         {/if}
       {/each}
       {#if live.thinking}

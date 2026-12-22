@@ -444,7 +444,7 @@ const reclaimProtectTail = 8
 // forward of that anchor.
 //
 // Holding it to pinFrom's boundary would defeat the tier in exactly the case
-// it exists for: one message from the person opening twenty-five rounds of tool
+// it exists for: one message from the person opening dozens of rounds of tool
 // output puts every one of those outputs *after* the last user message, so a
 // user-anchored reclaim would find nothing to clear and hand a hopeless
 // context straight to the summariser.

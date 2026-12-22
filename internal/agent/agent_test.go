@@ -206,16 +206,42 @@ func TestToolCallRound(t *testing.T) {
 	}
 }
 
-func TestMaxTurnsCap(t *testing.T) {
-	// A model that calls tools forever must hit the cap, not loop.
+// A model that calls tools forever hits the cap, and the turn is wound up
+// with one call that offers no tools: the person hears where it got to, not
+// an error, and any call written anyway is not kept.
+func TestMaxTurnsCapWindsUp(t *testing.T) {
 	loop := llmtest.Turn{ToolCalls: []llm.ToolCall{llmtest.Call("x", "recall", `{"query":"q"}`)}}
-	fake := &llmtest.Fake{Turns: []llmtest.Turn{loop, loop, loop, loop, loop}}
-	a, _, _, _ := testAgent(t, fake, 3)
-	if err := a.Submit(context.Background(), "go"); err == nil {
-		t.Fatal("expected max-turns error")
+	windUp := llmtest.Turn{Text: "Read three of five files; say go on.",
+		ToolCalls: []llm.ToolCall{llmtest.Call("y", "recall", `{"query":"q"}`)}}
+	fake := &llmtest.Fake{Turns: []llmtest.Turn{loop, loop, loop, windUp, loop}}
+	a, st, _, b := testAgent(t, fake, 3)
+	events, cancel := b.Subscribe(0)
+	defer cancel()
+	if err := a.Submit(context.Background(), "go"); !errors.Is(err, ErrOutOfRounds) {
+		t.Fatalf("err = %v", err)
 	}
-	if len(fake.Requests) != 3 {
-		t.Errorf("made %d requests, want 3", len(fake.Requests))
+	if len(fake.Requests) != 4 {
+		t.Fatalf("made %d requests, want 3 rounds and a wind-up", len(fake.Requests))
+	}
+	if offered := fake.Offered[3]; len(offered) != 0 {
+		t.Errorf("the wind-up was offered tools: %v", offered)
+	}
+	if last := fake.Requests[3][len(fake.Requests[3])-1]; last.Role != "system" || last.Content != windUpNote {
+		t.Errorf("the wind-up was not told why: %+v", last)
+	}
+	msgs, _ := st.Messages(a.conversation)
+	if last := msgs[len(msgs)-1]; last.Role != "assistant" || last.Content != windUp.Text || len(last.ToolCalls) != 0 {
+		t.Errorf("the last message = %+v", last)
+	}
+	_, data := drain(events)
+	if len(data[bus.KindStopped]) != 1 || !strings.Contains(data[bus.KindStopped][0], "rounds") {
+		t.Errorf("stopped events = %v", data[bus.KindStopped])
+	}
+	if len(data[bus.KindError]) != 0 {
+		t.Errorf("a wound-up turn reported an error: %v", data[bus.KindError])
+	}
+	if done := data[bus.KindTurnDone]; len(done) != 1 || strings.Contains(done[0], "ms") {
+		t.Errorf("turn_done = %v", done)
 	}
 }
 

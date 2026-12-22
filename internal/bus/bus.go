@@ -42,7 +42,7 @@ const (
 	KindReasoningDelta = "reasoning_delta" // {text}
 	// KindStopped says a turn ended before the model finished: its person
 	// stopped it, or the model fell into repeating itself.
-	KindStopped   = "stopped"    // {reason: "person" | "repeating"}
+	KindStopped   = "stopped"    // {reason: "person" | "repeating" | "rounds"}
 	KindToolStart = "tool_start" // {name, arg}
 	KindToolEnd   = "tool_end"   // {name, ok, output}
 	KindTurnDone  = "turn_done"  // {tools, ms} when it ran to its end, {} otherwise

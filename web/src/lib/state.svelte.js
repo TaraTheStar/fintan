@@ -550,8 +550,12 @@ function onEvent(ev) {
       l.halted = true;
       settleThinking();
       if (fresh) {
-        const why = d.reason === 'repeating' ? 'The model began repeating itself and was stopped.' : 'Stopped.';
-        t.messages.push({ id: seamID--, role: 'note', content: why, at });
+        const why = d.reason === 'repeating' ? 'The model began repeating itself and was stopped.'
+          : d.reason === 'rounds' ? 'This used every tool call one message allows.'
+          : 'Stopped.';
+        // Work cut off by the limit carries on from where it was, so the
+        // note offers to send the message that says so.
+        t.messages.push({ id: seamID--, role: 'note', content: why, at, goOn: d.reason === 'rounds' });
       }
       break;
     case 'timings':
