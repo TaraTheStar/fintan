@@ -6,11 +6,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Outside calendars: ones a person keeps somewhere else and brought in by
@@ -124,13 +126,20 @@ type LinkMeta struct {
 // webcal link is the same thing under another name.
 func NormalizeLink(raw string) (link, host string, err error) {
 	raw = strings.TrimSpace(raw)
+	if !utf8.ValidString(raw) {
+		return "", "", refuse("that is not a link: it should start with https://")
+	}
 	if len(raw) > maxLinkURL {
 		return "", "", refuse("the link is longer than %d characters", maxLinkURL)
 	}
 	u, perr := url.Parse(raw)
 	// The parse error is not repeated: it quotes what it was given.
-	if perr != nil || u.Host == "" {
+	if perr != nil || u.Hostname() == "" {
 		return "", "", refuse("that is not a link: it should start with https://")
+	}
+	// A colon in a host is an address's, and an address it must be.
+	if h := u.Hostname(); strings.Contains(h, ":") && net.ParseIP(h) == nil {
+		return "", "", refuse("that link names no host")
 	}
 	switch strings.ToLower(u.Scheme) {
 	case "webcal", "webcals", "https":
@@ -139,7 +148,12 @@ func NormalizeLink(raw string) (link, host string, err error) {
 		return "", "", refuse("only an https link is fetched")
 	}
 	u.Fragment = ""
-	return u.String(), u.Hostname(), nil
+	// Written out, a link can grow: what it holds outside ASCII is escaped.
+	// The limit is on what is kept.
+	if link = u.String(); len(link) > maxLinkURL {
+		return "", "", refuse("the link is longer than %d characters", maxLinkURL)
+	}
+	return link, u.Hostname(), nil
 }
 
 func checkLabel(label string) (string, error) {

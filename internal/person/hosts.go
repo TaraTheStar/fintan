@@ -57,7 +57,12 @@ func NormalizeHost(raw string) (string, error) {
 		host, port = strings.Trim(h, "[]"), "443"
 	}
 	host = strings.TrimSuffix(host, ".")
-	if host == "" || len(host) > 253 || strings.HasPrefix(host, ".") || strings.Contains(host, "..") {
+	// Brackets are let through above only to hold an address; one left in
+	// the host, or a colon in what is not an address, names nothing.
+	if strings.ContainsAny(host, "[]") || (strings.Contains(host, ":") && net.ParseIP(host) == nil) {
+		return "", fmt.Errorf("%q is not a host", raw)
+	}
+	if host == "" || len(host) > 253 || strings.HasPrefix(host, ".") || strings.HasSuffix(host, ".") || strings.Contains(host, "..") {
 		return "", fmt.Errorf("%q is not a host", raw)
 	}
 	n := 0

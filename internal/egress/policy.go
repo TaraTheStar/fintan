@@ -114,6 +114,11 @@ func Normalize(target string) (string, error) {
 	if host == "" {
 		return "", fmt.Errorf("egress target %q names no host", target)
 	}
+	// SplitHostPort takes anything between brackets as the host, so what it
+	// gives is checked: a name, or an address with colons in it.
+	if !hostChars(host) {
+		return "", fmt.Errorf("egress target %q is not a host name or address", target)
+	}
 	if !numericPort(port) {
 		return "", fmt.Errorf("egress target %q has no numeric port", target)
 	}
@@ -147,4 +152,13 @@ func numericPort(port string) bool {
 		n = n*10 + int(r-'0')
 	}
 	return n > 0 && n <= 65535
+}
+
+// hostChars reports whether host is written in what a name or an address is
+// written in, and is an address if it has a colon in it.
+func hostChars(host string) bool {
+	if strings.TrimLeft(strings.ToLower(host), "abcdefghijklmnopqrstuvwxyz0123456789-._:") != "" {
+		return false
+	}
+	return !strings.Contains(host, ":") || net.ParseIP(host) != nil
 }
