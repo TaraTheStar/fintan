@@ -165,6 +165,9 @@ type deviceJSON struct {
 	// signatures hold against an attack on elliptic curves. One that signs
 	// with P-256 does not.
 	PostQuantum bool `json:"postQuantum"`
+	// PQTried is whether it has been taken through making a post-quantum
+	// passkey in place of its own, once each device is.
+	PQTried bool `json:"pqTried"`
 }
 
 func deviceOut(d box.Device, current string) deviceJSON {
@@ -174,7 +177,7 @@ func deviceOut(d box.Device, current string) deviceJSON {
 	}
 	return deviceJSON{ID: d.ID, Name: d.Name, Narrowed: d.Narrowed, Personas: personas, CreatedAt: d.CreatedAt, LastSeenAt: d.LastSeenAt,
 		Current: d.ID == current, PRF: d.PRF, PRFAsked: d.PRFAsked, Recovering: d.Recovering,
-		PostQuantum: webauthn.PostQuantum(d.PublicKey)}
+		PostQuantum: webauthn.PostQuantum(d.PublicKey), PQTried: d.PQTried}
 }
 
 func (d *deviceJSON) unlocks(u box.Unlocks) {

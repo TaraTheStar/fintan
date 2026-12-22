@@ -292,6 +292,10 @@ type Device struct {
 	// Recovering marks a device that came by a recover link and has not
 	// yet opened its person's key itself. It reads nothing until it has.
 	Recovering bool
+	// PQTried is set once the device has been taken through making a
+	// post-quantum passkey in place of its own, whether or not one was
+	// made (RenewPasskey, SetPQTried).
+	PQTried    bool
 	CreatedAt  time.Time
 	LastSeenAt time.Time
 }
@@ -329,13 +333,13 @@ func (d Device) Reaches(persona string) bool {
 	return false
 }
 
-const deviceCols = `id, person, name, class, credential_id, public_key, sign_count, narrowed, prf, prf_asked, recovering, created_at, last_seen_at`
+const deviceCols = `id, person, name, class, credential_id, public_key, sign_count, narrowed, prf, prf_asked, recovering, pq_tried, created_at, last_seen_at`
 
 func (s *Store) scanDevice(sc interface{ Scan(...any) error }) (Device, error) {
 	var d Device
 	var created, seen string
 	if err := sc.Scan(&d.ID, &d.Person, &d.Name, &d.Class, &d.CredentialID, &d.PublicKey,
-		&d.SignCount, &d.Narrowed, &d.PRF, &d.PRFAsked, &d.Recovering, &created, &seen); err != nil {
+		&d.SignCount, &d.Narrowed, &d.PRF, &d.PRFAsked, &d.Recovering, &d.PQTried, &created, &seen); err != nil {
 		return Device{}, err
 	}
 	d.CreatedAt, d.LastSeenAt = parseTime(created), parseTime(seen)
@@ -436,6 +440,43 @@ func (s *Store) DeviceRecovered(id string) error {
 // secret.
 func (s *Store) SetDevicePRF(id, prf string) error {
 	_, err := s.db.Exec(`UPDATE devices SET prf = ? WHERE id = ?`, prf, id)
+	return err
+}
+
+// RenewPasskey puts a new passkey in place of a device's own: its credential,
+// public key and counter, and what it answered when asked for a secret. The
+// copy of the data key wrapped under the old passkey's secret goes in the
+// same commit, since nothing will give that secret here again; the caller
+// wraps a copy under the new one's. Copies under a key a browser keeps are
+// the browser's, and stay. The device keeps its id, name, reach, sessions
+// and notifications.
+func (s *Store) RenewPasskey(id string, credential, publicKey []byte, count uint32, prf string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(`UPDATE devices SET credential_id = ?, public_key = ?, sign_count = ?, prf = ?, prf_asked = 1, pq_tried = 1 WHERE id = ?`,
+		credential, publicKey, count, prf, id)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return ErrPasskeyTaken
+		}
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	if _, err := tx.Exec(`DELETE FROM key_wraps WHERE device = ? AND kind = ?`, id, WrapPasskey); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SetPQTried records that a device was taken through making a post-quantum
+// passkey and none was made.
+func (s *Store) SetPQTried(id string) error {
+	_, err := s.db.Exec(`UPDATE devices SET pq_tried = 1 WHERE id = ?`, id)
 	return err
 }
 
@@ -929,8 +970,8 @@ func (s *Store) Redeem(token string, a Arrival) (d Device, p Person, created boo
 	// Nobody of its person's vouched for a device that came by a recover
 	// link, so it has yet to show that it is theirs.
 	d.Recovering = l.Kind == LinkRecover
-	if _, err := tx.Exec(`INSERT INTO devices (`+deviceCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		d.ID, d.Person, d.Name, d.Class, d.CredentialID, d.PublicKey, d.SignCount, d.Narrowed, d.PRF, d.PRFAsked, d.Recovering, now, now); err != nil {
+	if _, err := tx.Exec(`INSERT INTO devices (`+deviceCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.ID, d.Person, d.Name, d.Class, d.CredentialID, d.PublicKey, d.SignCount, d.Narrowed, d.PRF, d.PRFAsked, d.Recovering, d.PQTried, now, now); err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return Device{}, Person{}, false, ErrPasskeyTaken
 		}
