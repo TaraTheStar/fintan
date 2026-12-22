@@ -4,6 +4,9 @@ package seal
 
 import (
 	"bytes"
+	"crypto/ecdh"
+	"crypto/rand"
+	"errors"
 	"testing"
 )
 
@@ -24,6 +27,36 @@ func FuzzParseRecoveryKey(f *testing.F) {
 		again, err := ParseRecoveryKey(recoveryAlphabet.EncodeToString(key))
 		if err != nil || !bytes.Equal(again, key) {
 			t.Fatalf("%q does not read back: %x, %v", s, again, err)
+		}
+	})
+}
+
+// Whatever a disk holds where a sealed value belongs, opening it answers
+// ErrOpen or the value that was sealed, and never anything else or a panic.
+func FuzzOpenWith(f *testing.F) {
+	v2 := NewPair()
+	x, _ := ecdh.X25519().GenerateKey(rand.Reader)
+	v1, _ := ParsePrivate(x.Bytes())
+	const plain, bound = "a run key", "run|c1"
+	for _, pair := range []*PrivateKey{v1, v2} {
+		sealed, err := SealTo(pair.PublicKey(), []byte(plain), bound)
+		if err != nil {
+			f.Fatal(err)
+		}
+		f.Add(sealed)
+		f.Add(sealed[:len(sealed)/2])
+	}
+	f.Add([]byte{})
+	f.Add([]byte{pairV2})
+	f.Fuzz(func(t *testing.T, sealed []byte) {
+		for _, pair := range []*PrivateKey{v1, v2} {
+			got, err := OpenWith(pair, sealed, bound)
+			if err == nil && string(got) != plain {
+				t.Fatalf("v%d opened %x as %q", pair.Version(), sealed, got)
+			}
+			if err != nil && !errors.Is(err, ErrOpen) {
+				t.Fatalf("v%d: %v", pair.Version(), err)
+			}
 		}
 	})
 }

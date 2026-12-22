@@ -3,7 +3,6 @@
 package person
 
 import (
-	"crypto/ecdh"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -46,8 +45,16 @@ type keyring struct {
 	// public is the public half of this person's key pair, which the box
 	// always has: with it a run of a task is sealed for them while they
 	// are away. private is the other half, held only while unlocked.
-	public  *ecdh.PublicKey
-	private *ecdh.PrivateKey
+	public  *seal.PublicKey
+	private *seal.PrivateKey
+	// retired is the private half of the pair this person had before,
+	// held while what was sealed to it is sealed again (Reseal), so that a
+	// conversation read in the middle still opens.
+	retired *seal.PrivateKey
+	// renewing is held by whatever seals a conversation's key to the
+	// public half and writes it down, and by Reseal throughout, so that no
+	// key sealed to the old pair is written after Reseal has looked.
+	renewing sync.Mutex
 	// working holds the keys of conversations that have one of their own:
 	// a run of a task while it works, and a disposable conversation for as
 	// long as it lives. They are never written, and outlive Lock, since a
@@ -62,7 +69,7 @@ type keyring struct {
 // they say from here is sealed, and until Unlock nothing sealed with their
 // data key can be read or written. public is the public half of their key
 // pair.
-func (s *Store) Seals(public *ecdh.PublicKey) {
+func (s *Store) Seals(public *seal.PublicKey) {
 	s.keys.mu.Lock()
 	defer s.keys.mu.Unlock()
 	s.keys.sealing = true
@@ -72,7 +79,7 @@ func (s *Store) Seals(public *ecdh.PublicKey) {
 // Unlock hands the Store its person's data key and the private half of
 // their key pair. The Store keeps its own copy of the key, which Lock
 // wipes.
-func (s *Store) Unlock(data []byte, private *ecdh.PrivateKey) {
+func (s *Store) Unlock(data []byte, private *seal.PrivateKey) {
 	s.keys.mu.Lock()
 	defer s.keys.mu.Unlock()
 	s.keys.sealing = true
@@ -111,7 +118,7 @@ var ErrPlanted = errors.New("this was not written by the box: it is in the clear
 func (s *Store) Lock() {
 	s.keys.mu.Lock()
 	clear(s.keys.data)
-	s.keys.data, s.keys.private = nil, nil
+	s.keys.data, s.keys.private, s.keys.retired = nil, nil, nil
 	for _, k := range s.keys.opened {
 		clear(k)
 	}
@@ -208,6 +215,82 @@ func (s *Store) forgetWorkingKeys() {
 	}
 }
 
+// Reseal seals again, to this person's public key, every conversation's key
+// that was sealed to the pair old was the private half of, and reports how
+// many it did. It is for the unlock that has just replaced that pair. A key
+// that old does not open is left as it is: it was sealed to the new pair
+// already, by a pass cut short or by a run since, so Reseal can be run
+// again over the same rows after anything stops it.
+//
+// The rows are all written in one transaction. old is used to read with
+// until Reseal has finished; a Reseal that fails leaves it in use until
+// Lock, and the caller keeps its own copy to try again with.
+func (s *Store) Reseal(old *seal.PrivateKey) (int, error) {
+	s.keys.renewing.Lock()
+	defer s.keys.renewing.Unlock()
+	s.keys.mu.Lock()
+	public, private := s.keys.public, s.keys.private
+	if private == nil {
+		s.keys.mu.Unlock()
+		return 0, ErrLocked
+	}
+	s.keys.retired = old
+	s.keys.mu.Unlock()
+
+	type row struct {
+		id     string
+		sealed []byte
+	}
+	var found []row
+	rows, err := s.db.Query(`SELECT id, key_sealed FROM conversations WHERE key_sealed IS NOT NULL`)
+	if err != nil {
+		return 0, err
+	}
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.sealed); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		found = append(found, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+
+	tx, err := s.db.Begin()
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	n := 0
+	for _, r := range found {
+		key, err := seal.OpenWith(old, r.sealed, runKeyBound(r.id))
+		if err != nil {
+			continue
+		}
+		again, err := seal.SealTo(public, key, runKeyBound(r.id))
+		clear(key)
+		if err != nil {
+			return 0, err
+		}
+		if _, err := tx.Exec(`UPDATE conversations SET key_sealed = ? WHERE id = ?`, again, r.id); err != nil {
+			return 0, err
+		}
+		n++
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	s.keys.mu.Lock()
+	if s.keys.retired == old {
+		s.keys.retired = nil
+	}
+	s.keys.mu.Unlock()
+	return n, nil
+}
+
 // resolve returns the sealer for one conversation, given the key its row
 // holds sealed to its person: none for a conversation sealed with the data
 // key itself.
@@ -231,7 +314,11 @@ func (s *Store) resolve(conversation string, keySealed []byte) (sealer, error) {
 	key, ok := s.keys.opened[conversation]
 	if !ok {
 		var err error
-		if key, err = seal.OpenWith(s.keys.private, keySealed, runKeyBound(conversation)); err != nil {
+		key, err = seal.OpenWith(s.keys.private, keySealed, runKeyBound(conversation))
+		if err != nil && s.keys.retired != nil {
+			key, err = seal.OpenWith(s.keys.retired, keySealed, runKeyBound(conversation))
+		}
+		if err != nil {
 			return sealer{}, fmt.Errorf("a conversation's key does not open with its person's: %w", err)
 		}
 		s.keys.opened[conversation] = key

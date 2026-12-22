@@ -12,7 +12,6 @@ package daemon
 
 import (
 	"context"
-	"crypto/ecdh"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -389,7 +388,7 @@ type Home struct {
 	// the box for anything.
 	keyMu sync.Mutex
 	data  []byte
-	priv  *ecdh.PrivateKey
+	priv  *seal.PrivateKey
 	asked time.Time
 	// touched is when one of their passkeys last proved they were there.
 	touched time.Time
