@@ -644,6 +644,9 @@ func TestWebFetchReturnsALongPageInParts(t *testing.T) {
 		if len(res.LLMOutput) > tc.ResultBudget {
 			t.Fatalf("a part of %d bytes for a budget of %d", len(res.LLMOutput), tc.ResultBudget)
 		}
+		if strings.Contains(res.LLMOutput, "fetched again") {
+			t.Errorf("a part read from the cache says it was fetched again: %q", clipFor(res.LLMOutput))
+		}
 		all.WriteString(res.LLMOutput)
 		calls++
 		m := regexp.MustCompile(`start=(\d+)`).FindStringSubmatch(res.LLMOutput)
@@ -674,10 +677,15 @@ func TestWebFetchReturnsALongPageInParts(t *testing.T) {
 	if _, err := tool.Run(context.Background(), map[string]any{"url": srv.URL}, tc); err != nil || hits != 2 {
 		t.Errorf("from the beginning: hits %d, %v", hits, err)
 	}
-	// Another conversation is not served what this one fetched.
+	// Another conversation is not served what this one fetched, and a later
+	// part cut from a fresh fetch says so.
 	other := &Context{ResultBudget: 3000, Conversation: "c2", Origin: "conv:c2"}
-	if _, err := tool.Run(context.Background(), map[string]any{"url": srv.URL, "start": float64(start)}, other); err != nil || hits != 3 {
+	res, err := tool.Run(context.Background(), map[string]any{"url": srv.URL, "start": float64(start)}, other)
+	if err != nil || hits != 3 {
 		t.Errorf("another conversation: hits %d, %v", hits, err)
+	}
+	if !strings.HasPrefix(res.LLMOutput, refetchNote) {
+		t.Errorf("a later part fetched again does not say so: %q", clipFor(res.LLMOutput))
 	}
 	if _, err := tool.Run(context.Background(), map[string]any{"url": srv.URL, "start": float64(9999999)}, tc); err == nil {
 		t.Error("a start past the end of the page was answered")

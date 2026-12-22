@@ -32,7 +32,7 @@ model = "local"
 	if err := checkConfig([]string{"-config", good}, &out); err != nil {
 		t.Fatalf("a valid configuration was refused: %v", err)
 	}
-	if !strings.Contains(out.String(), "would start") {
+	if !strings.Contains(out.String(), "takes this configuration") {
 		t.Errorf("said %q", out.String())
 	}
 	if _, err := os.Stat(filepath.Join(dir, "data")); err == nil {

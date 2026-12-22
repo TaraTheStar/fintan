@@ -218,7 +218,8 @@ func NewRecoveryKey() string {
 
 // ParseRecoveryKey reads a recovery key as somebody typed it: in either
 // case, with or without the dashes, and with the letters the alphabet
-// leaves out taken for the digits they look like.
+// leaves out taken for the characters they look like. U is one of them: a
+// handwritten V is easily read back as a U.
 func ParseRecoveryKey(typed string) ([]byte, error) {
 	var b strings.Builder
 	for _, r := range strings.ToUpper(typed) {
@@ -228,6 +229,8 @@ func ParseRecoveryKey(typed string) ([]byte, error) {
 			b.WriteByte('0')
 		case 'I', 'L':
 			b.WriteByte('1')
+		case 'U':
+			b.WriteByte('V')
 		default:
 			b.WriteRune(r)
 		}

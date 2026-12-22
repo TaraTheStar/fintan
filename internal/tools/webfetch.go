@@ -88,6 +88,9 @@ func (t WebFetchTool) Run(ctx context.Context, args map[string]any, tc *Context)
 	// again, the page might have changed and the positions with it.
 	key := originOf(tc) + "\n" + raw
 	page, ok := pages.get(key, now)
+	// A later part whose page has left the cache is cut from a fresh fetch,
+	// which may not be the text the earlier parts came from.
+	refetched := !ok && start > 0
 	if !ok || start == 0 {
 		if page, err = t.fetch(ctx, raw, tc); err != nil {
 			return Result{}, err
@@ -100,8 +103,14 @@ func (t WebFetchTool) Run(ctx context.Context, args map[string]any, tc *Context)
 	}
 	part, next := slice(page.text, start, size)
 	out := fmt.Sprintf("%s (%d bytes of text)\n\n%s%s", page.head, len(page.text), part, partNote(start, start+len(part), len(page.text), next))
+	if refetched {
+		out = refetchNote + out
+	}
 	return Result{LLMOutput: out}, nil
 }
+
+// refetchNote opens a later part that had to be fetched again.
+const refetchNote = "[The page was fetched again for this part, so it may not line up with the parts before it: the page may have changed since. If it matters, read it again from the beginning.]\n\n"
 
 // fetch reads a page through the guarded client and reduces it to text.
 func (t WebFetchTool) fetch(ctx context.Context, raw string, tc *Context) (cachedPage, error) {

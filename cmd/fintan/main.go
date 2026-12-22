@@ -57,7 +57,9 @@ const usage = `fintan runs a private assistant for the people of one household.
                                      start containers for a box that runs as
                                      another account
   fintan check-config [-config FILE] read the configuration and say whether
-                                     this fintan would start with it
+                                     this fintan takes it; the files it names,
+                                     such as the certificate, are read only
+                                     when the box starts
   fintan version
 
 The config file defaults to $FINTAN_CONFIG, then /etc/fintan/fintan.toml.
@@ -122,7 +124,7 @@ func checkConfig(args []string, out io.Writer) error {
 	if _, err := loadConfig("check-config", args); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(out, "fintan", version, "would start with this configuration")
+	_, err := fmt.Fprintln(out, "fintan", version, "takes this configuration; the files it names are read when the box starts")
 	return err
 }
 

@@ -96,6 +96,19 @@ func TestSealToOpensOnlyWithThePrivateHalf(t *testing.T) {
 	}
 }
 
+// A V read back from paper as a U is still the key.
+func TestARecoveryKeyTakesUForV(t *testing.T) {
+	words := recoveryAlphabet.EncodeToString(bytes.Repeat([]byte{0xde, 0xad, 0xbe, 0xef}, recoveryBytes/4))
+	if !strings.Contains(words, "V") {
+		t.Fatalf("%q has no V to stand a U in for", words)
+	}
+	want, _ := recoveryAlphabet.DecodeString(words)
+	got, err := ParseRecoveryKey(strings.ReplaceAll(words, "V", "u"))
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("with U for V: %x, %v; want %x", got, err, want)
+	}
+}
+
 func TestARecoveryKeyReadsBackAsTyped(t *testing.T) {
 	words := NewRecoveryKey()
 	if len(strings.Split(words, "-")) != 8 {

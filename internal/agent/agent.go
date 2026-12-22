@@ -545,6 +545,11 @@ const minResultShown = 1024
 // newest few rounds whole (reclaimProtectTail). At a quarter each, those
 // rounds alone add up to the whole level, and a long read in parts sits at
 // or over it for as long as it goes on. At an eighth they come to half.
+//
+// The limit is in bytes and the budget in tokens, so half the budget in bytes
+// is the eighth. Three quarters of the window in bytes, about three
+// sixteenths of it in tokens, is the ceiling when there is no budget to hold
+// to, as when condensing is off.
 func ResultBudget(contextWindow, budget int) int {
 	if contextWindow <= 0 {
 		return 0

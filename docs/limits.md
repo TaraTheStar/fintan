@@ -38,6 +38,10 @@ under which persona, how long and when, and how many pictures of what size.
 - The operator can sign a person out and delete what they said, and cannot
   read it.
 - People are separated by directory inside one process.
+- Nothing slows requests to what anyone can reach without signing in:
+  signing in, joining and opening a link. A passkey cannot be guessed, and
+  how many challenges may be open at once is bounded, but a script on the
+  network can make the box do that work as often as it likes.
 - There is no way to remove a person.
 - What a persona reads from the web is marked untrusted in its prompt; a
   prompt is not an enforcement. The guarded client refuses private
