@@ -1478,16 +1478,47 @@ async function scriptedRun(browser) {
       }),
     );
     await sw.send('ServiceWorker.enable');
+    // A push delivered before the worker is active can be dropped, so wait
+    // until it is: ready resolves while it may still be activating.
+    await tab.evaluate(async () => {
+      const w = (await navigator.serviceWorker.ready).active;
+      while (w.state !== 'activated') await new Promise((r) => w.addEventListener('statechange', r, { once: true }));
+    });
+    // What the worker asks Chrome to show is what this checks, read from
+    // inside it. Chrome's own list of shown notifications sometimes stays
+    // empty after one was shown, so it is read only if the worker cannot
+    // be, as when it was stopped and started again before the push.
+    const inWorker = ada.ctx.serviceWorkers().find((w) => w.url() === box.origin + '/sw.js');
+    const watching = await inWorker
+      ?.evaluate(() => {
+        self.__shown = [];
+        const show = self.registration.showNotification.bind(self.registration);
+        self.registration.showNotification = (title, opts) =>
+          show(title, opts).then((r) => (self.__shown.push({ title, body: opts?.body }), r));
+        return true;
+      })
+      .catch(() => false);
     await sw.send('ServiceWorker.deliverPushMessage', { origin: box.origin, registrationId: await registered, data: JSON.stringify({ v: 1, kind: 'reminder' }) });
-    const shown = await tab.evaluate(async () => {
-      const reg = await navigator.serviceWorker.ready;
-      for (let i = 0; i < 50; i++) {
-        const n = await reg.getNotifications();
-        if (n.length) return n.map((x) => ({ title: x.title, body: x.body }));
+    const shownBy = async () => {
+      for (let i = 0; i < 100; i++) {
+        const n = await inWorker.evaluate(() => self.__shown ?? null).catch(() => null);
+        if (n === null || n.length) return n;
         await new Promise((r) => setTimeout(r, 100));
       }
       return [];
-    });
+    };
+    let shown = watching ? await shownBy() : null;
+    if (shown === null) {
+      shown = await tab.evaluate(async () => {
+        const reg = await navigator.serviceWorker.ready;
+        for (let i = 0; i < 100; i++) {
+          const n = await reg.getNotifications();
+          if (n.length) return n.map((x) => ({ title: x.title, body: x.body }));
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        return [];
+      });
+    }
     check(shown.length === 1 && shown[0].title === 'fintan' && shown[0].body === 'A reminder', 'a push shows a notification that says only its kind');
     await sw.detach();
     await tab.close();
@@ -1796,7 +1827,9 @@ async function picturesRun(browser) {
 
     if (viewport) await page.click('[data-testid=conv-more]');
     await page.selectOption('[data-testid=conv-model]', 'second');
-    await page.waitForFunction(() => document.querySelector('[data-testid=conv-model]').value === 'second');
+    // The select shows the choice at once; the button follows only once the
+    // box has taken it and the conversation is read back.
+    await page.waitForSelector('[data-testid=picture-pick][data-sees=false]');
     await page.click('[data-testid=picture-pick]');
     await page.waitForSelector('.notice-bar.bad:has-text("cannot see pictures. Scripted can")');
     check(true, 'on a model that cannot see, the button says so and names one that can');
@@ -1812,7 +1845,7 @@ async function picturesRun(browser) {
     console.log('looking again');
     if (viewport) await page.click('[data-testid=conv-more]');
     await page.selectOption('[data-testid=conv-model]', '');
-    await page.waitForFunction(() => document.querySelector('[data-testid=conv-model]').value === '');
+    await page.waitForSelector('[data-testid=picture-pick][data-sees=true]', { state: 'attached' });
     if (viewport) await page.click('[data-testid=conv-more]'); // choosing a model put the menu away
     await page.click('button:has-text("Fresh start")');
     await page.waitForSelector('.seam:has-text("fresh start")');
