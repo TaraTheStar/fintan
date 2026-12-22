@@ -303,9 +303,7 @@ export async function approveTouch() {
 
 // renewPasskey takes this device through making a post-quantum passkey in
 // place of its own: the passkey it has approves, then the new one is made.
-// Whatever happens, the device is recorded as having been taken through
-// it, so it is not asked again unless its person asks. After a failure the
-// caller refreshes, once its person has read why.
+// A try that makes none is recorded, so Devices can say it was tried.
 export async function renewPasskey() {
   try {
     const out = await touch('passkey.renew', {});
