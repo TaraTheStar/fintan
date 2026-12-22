@@ -6,7 +6,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Whoever serves a changed fintan sets it to their own.
 SOURCE ?= https://github.com/TaraTheStar/fintan
 
-.PHONY: all web build third-party check test fmt vet lint e2e dev-cert clean
+.PHONY: all web build third-party check test fmt vet lint fuzz e2e dev-cert clean
 
 all: web build
 
@@ -37,6 +37,15 @@ test:
 	go test -count=1 -run TooMuchMemory ./internal/page ./internal/picture
 
 check: fmt vet test
+
+# Runs each fuzz target in turn for FUZZTIME. 'check' runs only their seeds;
+# the nightly workflow runs them for longer, from the corpus earlier nights
+# built up.
+FUZZTIME ?= 30s
+fuzz:
+	./scripts/fuzz-targets.sh | while read -r pkg target; do \
+		go test -run '^$$' -fuzz "^$$target\$$" -fuzztime $(FUZZTIME) $$pkg || exit 1; \
+	done
 
 # Needs golangci-lint, which 'check' does not: every finding is shown, and
 # not the first fifty.

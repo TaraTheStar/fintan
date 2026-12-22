@@ -50,6 +50,7 @@ Go 1.27.5 or later, and Node 22 or later for the web UI.
 ```sh
 make          # builds the web UI, then bin/fintan with it embedded
 make check    # gofmt, vet, tests under the race detector
+make fuzz     # each fuzz target for FUZZTIME (30s); CI runs them nightly
 ```
 
 ## Develop

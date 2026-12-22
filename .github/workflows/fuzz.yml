@@ -1,0 +1,94 @@
+name: fuzz
+
+# 'make check' runs each fuzz target's seeds, which only replays what is
+# already known. This runs the targets themselves every night, each starting
+# from the corpus the nights before built up, so what they cover grows rather
+# than starting cold each time.
+#
+# A failure keeps the input that caused it as an artifact. Add it under the
+# package's testdata/fuzz with the fix, so it is a seed from then on.
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+    inputs:
+      fuzztime:
+        description: How long each target runs
+        default: 5m
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz
+  cancel-in-progress: false
+
+jobs:
+  # The targets are found, not listed, so a new one is run without anyone
+  # remembering to add it here.
+  targets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: list
+        run: |
+          set -euo pipefail
+          matrix=$(./scripts/fuzz-targets.sh |
+            jq -Rnc '[inputs | split(" ") | {pkg: .[0], target: .[1], slug: "\(.[0] | ltrimstr("./") | gsub("/"; "-"))-\(.[1])"}]')
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  fuzz:
+    needs: targets
+    name: ${{ matrix.slug }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.targets.outputs.matrix) }}
+    env:
+      PKG: ${{ matrix.pkg }}
+      TARGET: ${{ matrix.target }}
+      FUZZTIME: ${{ inputs.fuzztime || '5m' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # No build cache from setup-go: the corpus lives inside the build cache,
+      # and setup-go would save it under a key that never changes, so it
+      # would stop growing after the first night.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.x'
+          check-latest: true
+          cache: false
+
+      - id: corpus
+        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+
+      # Each night saves under a key of its own and restores the newest.
+      - uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ matrix.slug }}-${{ github.run_id }}
+          restore-keys: fuzz-${{ matrix.slug }}-
+
+      - name: fuzz
+        run: go test -run '^$' -fuzz "^${TARGET}\$" -fuzztime "$FUZZTIME" "$PKG"
+
+      # Saved whatever the outcome: a night that found something also
+      # covered more on the way there.
+      - if: always() && steps.corpus.outputs.dir != ''
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ matrix.slug }}-${{ github.run_id }}
+
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-${{ matrix.slug }}
+          path: ${{ matrix.pkg }}/testdata/fuzz
+          if-no-files-found: warn
