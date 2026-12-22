@@ -17,6 +17,7 @@ import (
 	"github.com/TaraTheStar/fintan/internal/daemon"
 	"github.com/TaraTheStar/fintan/internal/person"
 	"github.com/TaraTheStar/fintan/internal/picture"
+	"github.com/TaraTheStar/fintan/internal/webauthn"
 )
 
 // ---- shapes ----
@@ -160,6 +161,10 @@ type deviceJSON struct {
 	// Push is whether the device is sent notifications: "on", "gone" when
 	// its push service said the subscription no longer exists, or empty.
 	Push string `json:"push"`
+	// PostQuantum is whether its passkey signs with ML-DSA, whose
+	// signatures hold against an attack on elliptic curves. One that signs
+	// with P-256 does not.
+	PostQuantum bool `json:"postQuantum"`
 }
 
 func deviceOut(d box.Device, current string) deviceJSON {
@@ -168,7 +173,8 @@ func deviceOut(d box.Device, current string) deviceJSON {
 		personas = []string{}
 	}
 	return deviceJSON{ID: d.ID, Name: d.Name, Narrowed: d.Narrowed, Personas: personas, CreatedAt: d.CreatedAt, LastSeenAt: d.LastSeenAt,
-		Current: d.ID == current, PRF: d.PRF, PRFAsked: d.PRFAsked, Recovering: d.Recovering}
+		Current: d.ID == current, PRF: d.PRF, PRFAsked: d.PRFAsked, Recovering: d.Recovering,
+		PostQuantum: webauthn.PostQuantum(d.PublicKey)}
 }
 
 func (d *deviceJSON) unlocks(u box.Unlocks) {

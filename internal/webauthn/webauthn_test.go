@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -44,13 +45,7 @@ func xy(t *testing.T, pub *ecdsa.PublicKey) (x, y []byte) {
 func encodeCOSE(t *testing.T, pub *ecdsa.PublicKey) []byte {
 	t.Helper()
 	x, y := xy(t, pub)
-	b, err := cbor.Marshal(coseEC2Key{
-		Kty: coseKeyTypeEC2,
-		Alg: coseAlgES256,
-		Crv: coseCurveP256,
-		X:   x,
-		Y:   y,
-	})
+	b, err := cbor.Marshal(map[int]any{1: coseKeyTypeEC2, 3: coseAlgES256, -1: coseCurveP256, -2: x, -3: y})
 	if err != nil {
 		t.Fatalf("marshal COSE: %v", err)
 	}
@@ -299,24 +294,38 @@ func TestParseCOSEKeyCoordinates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseCOSEKey: %v", err)
 	}
-	px, py := xy(t, pub)
+	px, py := xy(t, pub.es256)
 	kx, ky := xy(t, &key.PublicKey)
 	if string(px) != string(kx) || string(py) != string(ky) {
 		t.Fatal("parsed coordinates do not match the encoded key")
 	}
 }
 
-// A COSE key advertising the wrong algorithm is refused even though its point
-// is valid — the algorithm is pinned to ES256.
+// A COSE key advertising an algorithm other than the one its type is
+// accepted with is refused, even though the key itself is valid.
 func TestParseCOSEKeyRejectsWrongAlg(t *testing.T) {
 	key := newKey(t)
 	x, y := xy(t, &key.PublicKey)
-	b, err := cbor.Marshal(coseEC2Key{Kty: coseKeyTypeEC2, Alg: -8 /* EdDSA */, Crv: coseCurveP256, X: x, Y: y})
+	pq, err := mldsa.GenerateKey(mldsa.MLDSA65())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := parseCOSEKey(b); err == nil {
-		t.Fatal("a non-ES256 COSE key should be refused")
+	for name, m := range map[string]map[int]any{
+		"EC2 with EdDSA":     {1: coseKeyTypeEC2, 3: -8, -1: coseCurveP256, -2: x, -3: y},
+		"EC2 with ML-DSA":    {1: coseKeyTypeEC2, 3: coseAlgMLDSA65, -1: coseCurveP256, -2: x, -3: y},
+		"AKP with ES256":     {1: coseKeyTypeAKP, 3: coseAlgES256, -1: pq.PublicKey().Bytes()},
+		"AKP with ML-DSA-44": {1: coseKeyTypeAKP, 3: -48, -1: pq.PublicKey().Bytes()},
+		"AKP with no alg":    {1: coseKeyTypeAKP, -1: pq.PublicKey().Bytes()},
+		"AKP cut short":      {1: coseKeyTypeAKP, 3: coseAlgMLDSA65, -1: pq.PublicKey().Bytes()[:1951]},
+		"OKP":                {1: 1, 3: -8, -1: 6, -2: x},
+	} {
+		b, err := cbor.Marshal(m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parseCOSEKey(b); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
 	}
 }
 
@@ -347,7 +356,7 @@ func TestUserVerificationCanBeRequired(t *testing.T) {
 }
 
 // What a registration asks the box to keep is bounded: a credential id no
-// longer than the specification allows, and a key no larger than the one
+// longer than the specification allows, and a key no larger than the largest
 // kind accepted could be.
 func TestRegistrationSizesAreBounded(t *testing.T) {
 	key := encodeCOSE(t, &newKey(t).PublicKey)

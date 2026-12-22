@@ -7,10 +7,11 @@
 // create() registration against the values the relying party issued
 // (challenge, origin, RP id).
 //
-// The surface is deliberately one key type. Every passkey fintan enrols is
-// P-256 (the iOS Secure Enclave supports no other curve), so the COSE key is
-// always EC2 / alg ES256 / crv P-256, and the signature is ECDSA-over-SHA-256
-// checked with crypto/ecdsa.VerifyASN1. Registrations are enrolled with
+// The surface is deliberately two key types. ML-DSA-65 is offered first, and
+// a passkey is ES256 on P-256 when its authenticator cannot make one, which
+// most cannot (the iOS Secure Enclave supports no other curve). Both are
+// verified with the standard library: crypto/mldsa and crypto/ecdsa.
+// Registrations are enrolled with
 // "none" attestation — we trust the enrolment channel (a link made on the box
 // or by somebody signed in), not a hardware manufacturer's attestation
 // statement — so the attestation statement is not parsed at all. That is the

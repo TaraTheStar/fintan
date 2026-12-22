@@ -94,7 +94,7 @@ func parseAuthenticatorData(b []byte) (*authenticatorData, error) {
 const (
 	// maxCredentialID is the longest credential id the specification allows.
 	maxCredentialID = 1023
-	// maxCOSEKey is well over the one kind of key accepted, a P-256 point
-	// with its labels, and short of anything else.
-	maxCOSEKey = 256
+	// maxCOSEKey is over the largest kind of key accepted, an ML-DSA-65
+	// key (1952 bytes) with its labels.
+	maxCOSEKey = 2048
 )

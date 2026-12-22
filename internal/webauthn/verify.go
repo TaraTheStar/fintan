@@ -3,14 +3,12 @@
 package webauthn
 
 import (
-	"crypto/ecdsa"
-	"crypto/sha256"
 	"fmt"
 )
 
 // Assertion is a WebAuthn get() response to verify: the raw authenticatorData
-// and collected clientDataJSON bytes exactly as signed, plus the ASN.1 ECDSA
-// signature over them.
+// and collected clientDataJSON bytes exactly as signed, plus the signature over
+// them: ASN.1 ECDSA for an ES256 key, FIPS 204 bytes for an ML-DSA one.
 type Assertion struct {
 	AuthenticatorData []byte
 	ClientDataJSON    []byte
@@ -49,7 +47,7 @@ func VerifyAssertion(a Assertion, coseKey []byte, storedCount uint32, exp Expect
 	if err != nil {
 		return 0, err
 	}
-	if !verifySignature(pub, a.AuthenticatorData, a.ClientDataJSON, a.Signature) {
+	if !pub.verify(a.AuthenticatorData, a.ClientDataJSON, a.Signature) {
 		return 0, fmt.Errorf("webauthn: assertion signature is invalid")
 	}
 	return ad.signCount, nil
@@ -100,7 +98,7 @@ func VerifyRegistration(attestationObject, clientDataJSON []byte, exp Expected) 
 	if !ad.attestedData() || len(ad.credentialID) == 0 || len(ad.coseKey) == 0 {
 		return nil, fmt.Errorf("webauthn: registration carries no attested credential data")
 	}
-	// The public key must parse as our one supported shape; reject at enrol
+	// The public key must parse as a shape this accepts; reject at enrol
 	// time so an unusable key never reaches the registry.
 	if _, err := parseCOSEKey(ad.coseKey); err != nil {
 		return nil, err
@@ -110,16 +108,4 @@ func VerifyRegistration(attestationObject, clientDataJSON []byte, exp Expected) 
 		COSEKey:      ad.coseKey,
 		SignCount:    ad.signCount,
 	}, nil
-}
-
-// verifySignature checks an ES256 signature over authenticatorData ‖
-// SHA-256(clientDataJSON) — the WebAuthn signature base (§7.2). The signature
-// is ASN.1 DER, so crypto/ecdsa.VerifyASN1 parses it directly.
-func verifySignature(pub *ecdsa.PublicKey, authData, clientDataJSON, sig []byte) bool {
-	clientHash := sha256.Sum256(clientDataJSON)
-	signed := make([]byte, 0, len(authData)+len(clientHash))
-	signed = append(signed, authData...)
-	signed = append(signed, clientHash[:]...)
-	digest := sha256.Sum256(signed)
-	return ecdsa.VerifyASN1(pub, digest[:], sig)
 }

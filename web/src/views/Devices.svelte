@@ -124,6 +124,11 @@
         {unlocksBy(d)}
         {#if answers[d.prf]}Its passkey {answers[d.prf]}.{/if}
       </div>
+      <div class="small dim" data-testid="device-pq">
+        {d.postQuantum
+          ? 'Its passkey is post-quantum: it signs with ML-DSA.'
+          : 'Its passkey is not post-quantum: it signs with P-256.'}
+      </div>
       {#if d.push === 'on'}
         <div class="small dim" data-testid="device-push">Sent notifications.</div>
       {:else if d.push === 'gone'}
