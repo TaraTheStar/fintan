@@ -31,7 +31,8 @@
   </p>
   {#if failed}
     <p class="gold small" data-testid="renew-failed">
-      No post-quantum passkey was made ({failed}), so this device keeps its passkey. You can try again from Devices.
+      No post-quantum passkey was made, so this device keeps its passkey and still approves as before. {failed} You can
+      try again from Devices.
     </p>
     {#if gate}<div><button class="primary" data-testid="renew-done" onclick={refreshMe}>Go on</button></div>{/if}
   {:else}
