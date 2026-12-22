@@ -5,7 +5,6 @@ package daemon
 import (
 	"bytes"
 	"context"
-	"crypto/ecdh"
 	"errors"
 	"fmt"
 	"sync"
@@ -70,6 +69,10 @@ func privateBound(person string) string { return "private|" + person }
 // copy of the disk from before.
 func settledBound(person string) string { return "private|" + person + "|settled" }
 
+// retiredBound is what the private half of a pair that has been replaced is
+// sealed to while it is kept (renewPairLocked).
+func retiredBound(person string) string { return "private|" + person + "|retired" }
+
 // expireLocked drops the key if its person has not asked for anything in
 // KeyIdle, or touched a passkey in KeyLongest. The caller holds keyMu.
 func (h *Home) expireLocked() {
@@ -112,11 +115,17 @@ func (h *Home) lockLocked() {
 //
 // opened says how the private half was found sealed, and so whether what
 // this person said before they had a key is known to be sealed already.
-func (h *Home) holdLocked(data []byte, priv *ecdh.PrivateKey, opened privateState) {
+// retired is the private half of a pair this one replaced, if what was
+// sealed to it may not all have been sealed again yet.
+func (h *Home) holdLocked(data []byte, priv, retired *seal.PrivateKey, opened privateState) {
+	priv, retired = h.renewPairLocked(data, priv, retired, opened)
 	h.data, h.priv = data, priv
 	h.asked = h.daemon.opts.Clock.Now()
 	h.touched = h.asked
 	h.Store.Unlock(data, priv)
+	if retired != nil {
+		h.resealLocked(retired)
+	}
 	if opened == privateSettled {
 		h.Store.Settle()
 		if remains, err := h.Store.ClearRemains(); err == nil && remains {
@@ -151,6 +160,57 @@ func (h *Home) holdLocked(data []byte, priv *ecdh.PrivateKey, opened privateStat
 		return
 	}
 	h.Store.Settle()
+}
+
+// renewPairLocked replaces a person's key pair of X25519 alone with one that
+// has ML-KEM beside it, and returns the pair to hold and the old private
+// half to seal everything again from. It is done at an unlock because that
+// is the only time the box has the data key to seal the new private half
+// under. A failure leaves the old pair in use, and the next unlock tries
+// again. The caller holds keyMu.
+func (h *Home) renewPairLocked(data []byte, priv, retired *seal.PrivateKey, opened privateState) (*seal.PrivateKey, *seal.PrivateKey) {
+	if priv.Version() >= 2 {
+		return priv, retired
+	}
+	// The new half is sealed the way the old one was found, so that
+	// whether its person has settled is carried over and not forged.
+	bound := privateBound(h.person)
+	if opened == privateSettled {
+		bound = settledBound(h.person)
+	}
+	next := seal.NewPair()
+	privSealed, err := seal.Seal(data, next.Bytes(), bound)
+	if err != nil {
+		h.daemon.log.Error("cannot renew a person's key pair", "person", h.person, "err", err)
+		return priv, retired
+	}
+	retiredSealed, err := seal.Seal(data, priv.Bytes(), retiredBound(h.person))
+	if err != nil {
+		h.daemon.log.Error("cannot renew a person's key pair", "person", h.person, "err", err)
+		return priv, retired
+	}
+	if err := h.daemon.Box.RenewKeyPair(h.person, next.PublicKey().Bytes(), privSealed, retiredSealed); err != nil {
+		h.daemon.log.Error("cannot renew a person's key pair", "person", h.person, "err", err)
+		return priv, retired
+	}
+	h.daemon.log.Info("renewed a person's key pair with ML-KEM-768 beside X25519", "person", h.person)
+	return next, priv
+}
+
+// resealLocked seals again to the current pair what was sealed to retired,
+// and forgets retired once nothing needs it. A failure keeps it, sealed,
+// for the next unlock to finish with. The caller holds keyMu.
+func (h *Home) resealLocked(retired *seal.PrivateKey) {
+	n, err := h.Store.Reseal(retired)
+	if err != nil {
+		h.daemon.log.Error("cannot seal again what was sealed to a person's old key pair", "person", h.person, "err", err)
+		return
+	}
+	if err := h.daemon.Box.ForgetRetiredKey(h.person); err != nil {
+		h.daemon.log.Error("cannot forget a person's old key pair", "person", h.person, "err", err)
+		return
+	}
+	h.daemon.log.Info("sealed again to a person's new key pair", "person", h.person, "values", n)
 }
 
 // privateState is how a person's private half was found when their key was
@@ -266,14 +326,14 @@ func (h *Home) Offer(dev box.Device, secret []byte, from string) (string, error)
 			if err != nil {
 				continue
 			}
-			priv, opened, err := h.openPrivate(data, keys)
+			priv, retired, opened, err := h.openPrivate(data, keys)
 			if err != nil {
 				return "", err
 			}
 			if err := st.KeyWrapUsed(wrap.ID); err != nil {
 				return "", err
 			}
-			h.holdLocked(data, priv, opened)
+			h.holdLocked(data, priv, retired, opened)
 			return LockNone, nil
 		}
 	}
@@ -343,39 +403,49 @@ func (h *Home) makeKeysLocked(dev box.Device, secret []byte, from string) error 
 	if !created {
 		return fmt.Errorf("person %s already has keys", h.person)
 	}
-	h.holdLocked(data, pair, privateMade)
+	h.holdLocked(data, pair, nil, privateMade)
 	return nil
 }
 
 // openPrivate opens the private half of a person's key pair and says how it
-// was sealed.
+// was sealed. It opens too the private half of the pair this one replaced,
+// if that has been kept because something sealed to it may not have been
+// sealed again yet.
 //
 // The public half beside it is kept in the clear, and it is what a run of a
 // task is sealed to while its person is away. Nothing but this vouches for
 // it: put another there and every run from then on opens for whoever holds
 // its private half and not for the person. So the two are compared, and a
 // public half that is not this key's is replaced by the one that is.
-func (h *Home) openPrivate(data []byte, keys box.PersonKeys) (*ecdh.PrivateKey, privateState, error) {
-	state := privateSettled
+func (h *Home) openPrivate(data []byte, keys box.PersonKeys) (priv, retired *seal.PrivateKey, state privateState, err error) {
+	state = privateSettled
 	raw, err := seal.Open(data, keys.PrivateSealed, settledBound(keys.Person))
 	if err != nil {
 		state = privateUnsettled
 		raw, err = seal.Open(data, keys.PrivateSealed, privateBound(keys.Person))
 	}
 	if err != nil {
-		return nil, 0, fmt.Errorf("the key pair does not open with its data key: %w", err)
+		return nil, nil, 0, fmt.Errorf("the key pair does not open with its data key: %w", err)
 	}
-	priv, err := seal.ParsePrivate(raw)
-	if err != nil {
-		return nil, 0, err
+	if priv, err = seal.ParsePrivate(raw); err != nil {
+		return nil, nil, 0, err
+	}
+	if len(keys.RetiredSealed) != 0 {
+		raw, err := seal.Open(data, keys.RetiredSealed, retiredBound(keys.Person))
+		if err == nil {
+			retired, err = seal.ParsePrivate(raw)
+		}
+		if err != nil {
+			return nil, nil, 0, fmt.Errorf("the old key pair does not open with its data key: %w", err)
+		}
 	}
 	if public := priv.PublicKey().Bytes(); !bytes.Equal(public, keys.PublicKey) {
 		h.daemon.log.Error("the public half of a person's key was not their own and has been put right; runs of their tasks sealed to the other one will not open", "person", keys.Person)
 		if err := h.daemon.Box.SetPublicKey(keys.Person, public); err != nil {
-			return nil, 0, err
+			return nil, nil, 0, err
 		}
 	}
-	return priv, state, nil
+	return priv, retired, state, nil
 }
 
 // SessionEnded is called when one of this person's sessions has ended, by
@@ -491,6 +561,10 @@ func (h *Home) OpenWithRecoveryKey(dev box.Device, typed string) error {
 	if dev.Person != h.person {
 		return errors.New("that device is somebody else's")
 	}
+	// The keys are read under the lock: opening them may replace the pair
+	// (renewPairLocked), which two unlocks at once must not both do.
+	h.keyMu.Lock()
+	defer h.keyMu.Unlock()
 	keys, err := h.daemon.Box.PersonKeys(h.person)
 	if errors.Is(err, box.ErrNotFound) {
 		return ErrNotTheKey
@@ -506,16 +580,14 @@ func (h *Home) OpenWithRecoveryKey(dev box.Device, typed string) error {
 	if err != nil {
 		return ErrNotTheKey
 	}
-	priv, opened, err := h.openPrivate(data, keys)
+	priv, retired, opened, err := h.openPrivate(data, keys)
 	if err != nil {
 		return err
 	}
 	if err := h.daemon.Box.DeviceRecovered(dev.ID); err != nil {
 		return err
 	}
-	h.keyMu.Lock()
-	defer h.keyMu.Unlock()
-	h.holdLocked(data, priv, opened)
+	h.holdLocked(data, priv, retired, opened)
 	return nil
 }
 

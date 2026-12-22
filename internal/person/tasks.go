@@ -509,6 +509,8 @@ func (s *Store) NewRun(t Task) (Conversation, error) {
 	// A run works with nobody signed in, so it is sealed with a key of its
 	// own, which its row keeps sealed to its person. The box holds that key
 	// until the caller says the run is over (ForgetWorkingKey).
+	s.keys.renewing.Lock()
+	defer s.keys.renewing.Unlock()
 	keySealed, err := s.newWorkingKey(c.ID)
 	if err != nil {
 		return Conversation{}, err

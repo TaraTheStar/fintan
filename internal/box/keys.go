@@ -21,6 +21,10 @@ type PersonKeys struct {
 	// RecoveryPending one that has been shown and not yet typed back.
 	RecoveryWrapped []byte
 	RecoveryPending []byte
+	// RetiredSealed is the private half of the pair this one replaced,
+	// sealed under the data key, kept until everything sealed to it has
+	// been sealed again to this one (RenewKeyPair).
+	RetiredSealed []byte
 }
 
 // What a person chose to get back in with.
@@ -58,8 +62,8 @@ const BrowsersKept = 8
 // signed in since.
 func (s *Store) PersonKeys(person string) (PersonKeys, error) {
 	k := PersonKeys{Person: person}
-	err := s.db.QueryRow(`SELECT public_key, private_sealed, recovery, recovery_wrapped, recovery_pending FROM person_keys WHERE person = ?`, person).
-		Scan(&k.PublicKey, &k.PrivateSealed, &k.Recovery, &k.RecoveryWrapped, &k.RecoveryPending)
+	err := s.db.QueryRow(`SELECT public_key, private_sealed, recovery, recovery_wrapped, recovery_pending, retired_sealed FROM person_keys WHERE person = ?`, person).
+		Scan(&k.PublicKey, &k.PrivateSealed, &k.Recovery, &k.RecoveryWrapped, &k.RecoveryPending, &k.RetiredSealed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PersonKeys{}, ErrNotFound
 	}
@@ -232,6 +236,25 @@ func (s *Store) SetPrivateSealed(person string, sealed []byte) error {
 // do not match.
 func (s *Store) SetPublicKey(person string, public []byte) error {
 	return s.updateKeys(`UPDATE person_keys SET public_key = ? WHERE person = ?`, public, person)
+}
+
+// RenewKeyPair puts a new key pair in place of a person's old one, keeping
+// the old private half (sealed) beside it until ForgetRetiredKey. The three
+// are written together: a new public key with no record of the old private
+// half would leave whatever was sealed to the old one unopenable.
+func (s *Store) RenewKeyPair(person string, public, privateSealed, retiredSealed []byte) error {
+	return s.updateKeys(`UPDATE person_keys SET public_key = ?, private_sealed = ?, retired_sealed = ? WHERE person = ?`,
+		public, privateSealed, retiredSealed, person)
+}
+
+// ForgetRetiredKey throws away the private half a person's key pair
+// replaced, once nothing sealed to it is left. The bytes are written over,
+// not only unlinked.
+func (s *Store) ForgetRetiredKey(person string) error {
+	if _, err := s.db.Exec(`PRAGMA secure_delete = ON`); err != nil {
+		return err
+	}
+	return s.updateKeys(`UPDATE person_keys SET retired_sealed = NULL WHERE person = ?`, person)
 }
 
 func (s *Store) updateKeys(query string, args ...any) error {
