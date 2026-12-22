@@ -114,6 +114,45 @@ export async function join(token, names) {
   );
 }
 
+// renew makes a post-quantum passkey in place of this device's own, from
+// what approving passkey.renew answered, and answers as join does. Once the
+// box has taken it, the passkey manager is told the old one is not known
+// here any more, where the browser can say so.
+export async function renew(begin) {
+  const pk = begin.publicKey;
+  let cred;
+  const started = performance.now();
+  try {
+    cred = await navigator.credentials.create({
+      publicKey: {
+        ...pk,
+        challenge: dec(pk.challenge),
+        user: { ...pk.user, id: dec(pk.user.id) },
+        excludeCredentials: descriptors(pk.excludeCredentials),
+        extensions: extensions(pk),
+      },
+    });
+  } catch (err) {
+    throw explain(err, started);
+  }
+  const given = await proof(cred, pk);
+  const out = await settle(
+    given,
+    await api.post('/api/passkey/renew/finish', {
+      id: begin.id,
+      attestationObject: enc(cred.response.attestationObject),
+      clientDataJSON: enc(cred.response.clientDataJSON),
+      ...given.body,
+    }),
+  );
+  try {
+    await PublicKeyCredential.signalUnknownCredential?.({ rpId: pk.rp.id, credentialId: begin.replaces });
+  } catch {
+    // Only a tidying: the old passkey already opens nothing here.
+  }
+  return out;
+}
+
 // trouble is set when a ceremony had no secret to send: the passkey gave
 // none and this browser would not keep a key in its place. The locked page
 // says so, since no number of touches here will then unlock.

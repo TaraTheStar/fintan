@@ -1,7 +1,7 @@
 <script>
   import Intro from './Intro.svelte';
   import { api } from '../lib/api.js';
-  import { app, guard, refreshMe, signOut, touch } from '../lib/state.svelte.js';
+  import { app, guard, refreshMe, renewPasskey, signOut, touch } from '../lib/state.svelte.js';
 
   let devices = $state([]);
   let error = $state('');
@@ -41,6 +41,19 @@
     } catch (err) {
       error = err.message;
     }
+  }
+
+  // Only this device's own passkey can be replaced from here: the new one
+  // is made by the authenticator in front of its person.
+  async function renew() {
+    error = '';
+    try {
+      await renewPasskey();
+    } catch (err) {
+      error = `No post-quantum passkey was made (${err.message}), so this device keeps its passkey.`;
+      await refreshMe().catch(() => {});
+    }
+    await load();
   }
 
   function editReach(d) {
@@ -128,6 +141,9 @@
         {d.postQuantum
           ? 'Its passkey is post-quantum: it signs with ML-DSA.'
           : 'Its passkey is not post-quantum: it signs with P-256.'}
+        {#if d.current && !d.postQuantum}
+          <button class="quiet" data-testid="device-renew" onclick={renew}>Make a post-quantum passkey</button>
+        {/if}
       </div>
       {#if d.push === 'on'}
         <div class="small dim" data-testid="device-push">Sent notifications.</div>

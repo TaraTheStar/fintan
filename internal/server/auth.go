@@ -25,6 +25,7 @@ const (
 	pendJoin   = "join"
 	pendTouch  = "touch"
 	pendUnlock = "unlock"
+	pendRenew  = "renew" // a passkey made in place of a device's own
 )
 
 // pending is one issued challenge and what it was issued for.
@@ -81,7 +82,7 @@ func newPendingStore(now func() time.Time) *pendingStore {
 }
 
 func (p *pending) budget() (key string, limit int) {
-	if p.kind == pendTouch || p.kind == pendUnlock {
+	if p.kind == pendTouch || p.kind == pendUnlock || p.kind == pendRenew {
 		return p.kind + ":" + p.device, maxTouchPerOwner
 	}
 	// By what the link hashes to, so the link itself is held in one place.

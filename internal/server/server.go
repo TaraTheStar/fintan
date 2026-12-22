@@ -225,6 +225,8 @@ func (s *Server) routes() {
 
 	m.HandleFunc("POST /api/touch/begin", s.authed(s.handleTouchBegin))
 	m.HandleFunc("POST /api/touch/finish", s.authed(s.handleTouchFinish))
+	m.HandleFunc("POST /api/passkey/renew/finish", s.authed(s.handleRenewFinish))
+	m.HandleFunc("POST /api/passkey/renew/tried", s.authed(s.handleRenewTried))
 
 	m.HandleFunc("GET /api/about", s.authed(s.handleAboutList))
 	m.HandleFunc("GET /api/personas/{persona}/memory", s.authed(s.handleMemoryList))

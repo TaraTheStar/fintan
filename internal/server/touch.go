@@ -82,8 +82,10 @@ var touchActions = map[string]touchAction{
 	"person.invite":  {summary: inviteSummary, run: inviteRun},
 	"device.add":     {summary: deviceAddSummary, run: deviceAddRun},
 	"device.remove":  {summary: deviceRemoveSummary, run: deviceRemoveRun},
-	"device.widen":   {summary: deviceWidenSummary, run: deviceWidenRun},
-	"about.add":      {summary: aboutAddSummary, run: aboutAddRun},
+	// A passkey in place of the one that approves.
+	"passkey.renew": {summary: passkeyRenewSummary, run: passkeyRenewRun},
+	"device.widen":  {summary: deviceWidenSummary, run: deviceWidenRun},
+	"about.add":     {summary: aboutAddSummary, run: aboutAddRun},
 	// Deleting instructs nothing, and takes the passkey for another reason:
 	// it cannot be undone, and a stolen session should be able to read what
 	// its person can read and destroy none of it.
