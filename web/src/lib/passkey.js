@@ -133,6 +133,14 @@ export async function renew(begin) {
       },
     });
   } catch (err) {
+    // Here the same error also means the authenticator was asked and could
+    // not make one, which is the common case while few can, and is often
+    // only learned after a PIN or a touch.
+    if (err && err.name === 'NotAllowedError') {
+      throw new Error(
+        'Either the prompt was closed, or this passkey manager or security key cannot make a post-quantum passkey yet; the browser does not say which. Security keys, iCloud Keychain and Google Password Manager cannot so far.',
+      );
+    }
     throw explain(err, started);
   }
   const given = await proof(cred, pk);
