@@ -3,6 +3,7 @@
 package tools
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"io"
@@ -41,7 +42,8 @@ type WebFetchTool struct {
 func (WebFetchTool) Name() string { return "web_fetch" }
 func (WebFetchTool) Description() string {
 	return "Fetch a public http(s) URL and return what the page says, as Markdown: the article or main content, without menus, headers and footers. " +
-		"A long page comes in parts; the result says how to ask for the next one. Scripts are not run, so a page that draws its content with them may come back nearly empty."
+		"A long page comes in parts; the result says how to ask for the next one. " +
+		"An address that answers in JSON comes back whole when it is short, and otherwise as an outline of its fields, from which you name the ones you need in `pick`. Scripts are not run, so a page that draws its content with them may come back nearly empty."
 }
 func (WebFetchTool) Parameters() map[string]any {
 	return map[string]any{
@@ -51,6 +53,11 @@ func (WebFetchTool) Parameters() map[string]any {
 			"start": map[string]any{
 				"type":        "integer",
 				"description": "Where in the page's text to start, for a page that came in parts. Use the number the previous result gave; leave it out for the beginning",
+			},
+			"pick": map[string]any{
+				"type":        "array",
+				"items":       map[string]any{"type": "string"},
+				"description": "For an address that answers in JSON: the fields to return, as the outline writes them, such as [\"items[].name\", \"items[].url\"]. Everything else is left out",
 			},
 		},
 		"required": []string{"url"},
@@ -74,35 +81,68 @@ func (t WebFetchTool) Run(ctx context.Context, args map[string]any, tc *Context)
 	if n, ok := intArg(args, "start"); ok && n > 0 {
 		start = int(n)
 	}
+	fields, err := pickArg(args)
+	if err != nil {
+		return Result{}, err
+	}
 	size := defaultPart
 	if tc != nil && tc.ResultBudget > 0 {
-		// Room is left for the status line and the note about parts, so
-		// that the whole result fits and nothing else has to cut it.
-		size = max(tc.ResultBudget-600, 2000)
+		// Room is left for the status line and the notes, so that the whole
+		// result fits and nothing else has to cut it.
+		size = max(tc.ResultBudget-1000, 2000)
 	}
 	now := time.Now()
 	if tc != nil {
 		now = tc.Now()
 	}
 	// A later part comes from the text the first part came from. Fetched
-	// again, the page might have changed and the positions with it.
+	// again, the page might have changed and the positions with it. Fields
+	// are picked from the copy that was outlined, for the same reason and
+	// because it was fetched to be picked from.
 	key := originOf(tc) + "\n" + raw
 	page, ok := pages.get(key, now)
 	// A later part whose page has left the cache is cut from a fresh fetch,
 	// which may not be the text the earlier parts came from.
 	refetched := !ok && start > 0
-	if !ok || start == 0 {
+	if !ok || (start == 0 && len(fields) == 0) {
 		if page, err = t.fetch(ctx, raw, tc); err != nil {
 			return Result{}, err
 		}
 		page.at = now
 		pages.put(key, page)
 	}
-	if start >= len(page.text) && start > 0 {
-		return Result{}, fmt.Errorf("start=%d is past the end of the page, which has %d bytes of text", start, len(page.text))
+	text, note := page.text, ""
+	if len(fields) > 0 || (start == 0 && len(text) > size) {
+		v, isJSON := parseJSON(text)
+		var missing []string
+		picked := false
+		if isJSON && len(fields) > 0 {
+			var out any
+			if out, missing = pick(v, fields); len(missing) < len(fields) {
+				var b bytes.Buffer
+				writeJSON(&b, out)
+				text, picked = b.String(), true
+			}
+		}
+		switch {
+		case len(fields) > 0 && !isJSON:
+			note = "[This is not JSON, or is too long to be read as JSON, so nothing was picked from it.]\n\n"
+		case picked:
+			note = fmt.Sprintf("[Only the fields you picked, from the copy fetched at %s. To fetch it afresh, leave out pick.]\n\n", page.at.Format("15:04:05"))
+		}
+		if len(missing) > 0 {
+			note += "[No such field: " + clipRunes(strings.Join(missing, ", "), 150) + "]\n\n"
+		}
+		if isJSON && !picked && start == 0 && len(text) > size {
+			return Result{LLMOutput: fmt.Sprintf("%s (%d bytes of JSON)\n\n%s[Too long to show whole. These are its fields, each with an example. Call web_fetch again with the same url and, in pick, the fields you need.]\n\n%s",
+				page.head, len(text), note, outline(v))}, nil
+		}
 	}
-	part, next := slice(page.text, start, size)
-	out := fmt.Sprintf("%s (%d bytes of text)\n\n%s%s", page.head, len(page.text), part, partNote(start, start+len(part), len(page.text), next))
+	if start >= len(text) && start > 0 {
+		return Result{}, fmt.Errorf("start=%d is past the end of the page, which has %d bytes of text", start, len(text))
+	}
+	part, next := slice(text, start, size)
+	out := fmt.Sprintf("%s (%d bytes of text)\n\n%s%s%s", page.head, len(text), note, part, partNote(start, start+len(part), len(text), next, len(fields) > 0))
 	if refetched {
 		out = refetchNote + out
 	}

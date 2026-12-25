@@ -891,8 +891,12 @@ func TestCompactAtBringsTheLevelDown(t *testing.T) {
 	if got := ResultBudget(100000, 40000); got != 20000 {
 		t.Errorf("a result's share at the early level = %d bytes", got)
 	}
-	if got := ResultBudget(100000, late); got != late/2 {
-		t.Errorf("a result's share at the late level = %d bytes", got)
+	if got := ResultBudget(50000, 45000); got != 22500 {
+		t.Errorf("a result's share at a late level = %d bytes", got)
+	}
+	// A large window does not make for a result that takes minutes to read.
+	if got := ResultBudget(1_000_000, 400_000); got != maxResult {
+		t.Errorf("a result's share of a large window = %d bytes, want %d", got, maxResult)
 	}
 	// With no level to go by, it falls back to a share of the window.
 	if got := ResultBudget(1000, 0); got != 750 {
