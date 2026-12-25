@@ -528,7 +528,8 @@ func (h *Home) aboutLines() []string {
 // everybody else.
 const MaxTurnsPerPerson = 2
 
-// TurnTimeout bounds one turn, however many tool calls it makes.
+// TurnTimeout bounds one turn of a conversation somebody is in, however many
+// tool calls it makes. A run of a task has no such limit (runTask).
 const TurnTimeout = 20 * time.Minute
 
 // Why a turn was not started.
