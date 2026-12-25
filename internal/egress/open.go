@@ -415,6 +415,14 @@ func (l *Lease) serveOpened(w http.ResponseWriter, target string, g Login) {
 				return
 			}
 		}
+		// Left to itself the server closes a request's body when its answer
+		// begins. The transport reads that body once more after its last
+		// byte, and an answer that came first makes that read fail, which
+		// closes the connection to the host with the answer half read.
+		if err := http.NewResponseController(w).EnableFullDuplex(); err != nil {
+			http.Error(w, "the request could not be carried", http.StatusInternalServerError)
+			return
+		}
 		proxy.ServeHTTP(w, r)
 	})
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: handshakeTimeout, MaxHeaderBytes: requestHeader, ErrorLog: nil}

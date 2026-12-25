@@ -27,6 +27,21 @@ type dialRecorder struct {
 	mu    sync.Mutex
 	asked []string
 	echo  string // addr of the echo server
+	// lag is how long each write takes to return once its bytes have gone.
+	lag time.Duration
+}
+
+// laggingConn is a connection whose far side can have read a write, and
+// answered it, before the writer is told it is done.
+type laggingConn struct {
+	net.Conn
+	lag time.Duration
+}
+
+func (c laggingConn) Write(p []byte) (int, error) {
+	n, err := c.Conn.Write(p)
+	time.Sleep(c.lag)
+	return n, err
 }
 
 func (d *dialRecorder) dial(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -36,7 +51,11 @@ func (d *dialRecorder) dial(ctx context.Context, network, addr string) (net.Conn
 	if d.echo == "" {
 		return nil, fmt.Errorf("no upstream")
 	}
-	return net.Dial("tcp", d.echo)
+	c, err := net.Dial("tcp", d.echo)
+	if err != nil || d.lag == 0 {
+		return c, err
+	}
+	return laggingConn{c, d.lag}, nil
 }
 
 func (d *dialRecorder) dialed() []string {
