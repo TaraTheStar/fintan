@@ -70,6 +70,13 @@ func newUpstream(t *testing.T, wantClientCert bool) *upstream {
 		case "/echo":
 			body, _ := io.ReadAll(r.Body)
 			fmt.Fprintf(w, "host=%s body=%s", r.Host, body)
+		case "/slowly":
+			// Answers in two parts, the second well after the first.
+			body, _ := io.ReadAll(r.Body)
+			w.Write(body[:len(body)/2])
+			w.(http.Flusher).Flush()
+			time.Sleep(200 * time.Millisecond)
+			w.Write(body[len(body)/2:])
 		default:
 			fmt.Fprintf(w, "hello from %s", r.Host)
 		}
@@ -168,6 +175,29 @@ func openWithLogin(t *testing.T, u *upstream, hosts []string) (*Lease, *dialReco
 	}
 	t.Cleanup(func() { l.Close() })
 	return l, d, log
+}
+
+// The host can answer before the broker is done with the request's body.
+// What is left to do with it must not cut the answer short.
+func TestBrokerCarriesAnAnswerThatOvertakesItsRequest(t *testing.T) {
+	u := newUpstream(t, false)
+	l, d, _ := openWithLogin(t, u, []string{"example.com:443"})
+	d.lag = 20 * time.Millisecond
+	if err := l.SetLogins(map[string]Login{"example.com:443": bearer("GH_LOGIN")}); err != nil {
+		t.Fatal(err)
+	}
+	c := through(t, l.Socket(), authorityOf(t, l))
+	const size = 200_000
+	req, _ := http.NewRequest(http.MethodPost, "https://example.com/slowly", strings.NewReader(strings.Repeat("x", size)))
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	got, err := io.ReadAll(resp.Body)
+	if err != nil || len(got) != size {
+		t.Errorf("%d bytes of %d came back: %v", len(got), size, err)
+	}
 }
 
 func bearer(name string) Login {
