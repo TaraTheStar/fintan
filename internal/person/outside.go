@@ -148,6 +148,7 @@ func NormalizeLink(raw string) (link, host string, err error) {
 		return "", "", refuse("only an https link is fetched")
 	}
 	u.Fragment = ""
+	u.RawQuery = escapeQuery(u.RawQuery)
 	// Written out, a link can grow: what it holds outside ASCII is escaped.
 	// The limit is on what is kept.
 	if link = u.String(); len(link) > maxLinkURL {
@@ -159,6 +160,22 @@ func NormalizeLink(raw string) (link, host string, err error) {
 		return "", "", refuse("that link names no host")
 	}
 	return link, u.Hostname(), nil
+}
+
+// escapeQuery escapes what may not stand in a request as it is: spaces, and
+// what is outside ASCII. url.URL does so for a path and leaves a query as it
+// was written, and a server refuses a request with a space in it. What is
+// escaped already stays as it is.
+func escapeQuery(q string) string {
+	var b strings.Builder
+	for i := range len(q) {
+		if c := q[i]; c <= ' ' || c >= 0x7f {
+			fmt.Fprintf(&b, "%%%02X", c)
+		} else {
+			b.WriteByte(c)
+		}
+	}
+	return b.String()
 }
 
 func checkLabel(label string) (string, error) {
