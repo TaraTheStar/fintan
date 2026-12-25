@@ -100,12 +100,16 @@ func (c *pageCache) put(key string, p cachedPage) {
 // what makes room is blanking the oldest tool results, so the model that
 // reads to the end holds only the last few parts. What it wrote itself is
 // kept, and only it knows what the reading is for.
-func partNote(start, end, total, next int) string {
+func partNote(start, end, total, next int, picked bool) string {
 	if start == 0 && next == 0 {
 		return ""
 	}
 	if next == 0 {
 		return fmt.Sprintf("\n\n[End of the page: bytes %d to %d of %d.]", start, end, total)
 	}
-	return fmt.Sprintf("\n\n[Part of the page: bytes %d to %d of %d. For what follows, call web_fetch again with the same url and start=%d. Earlier parts may be cleared from your context as you read on, so before fetching the next, write down in your own words whatever you will need from this one.]", start, end, total, next)
+	same := "url"
+	if picked {
+		same = "url and pick"
+	}
+	return fmt.Sprintf("\n\n[Part of the page: bytes %d to %d of %d. For what follows, call web_fetch again with the same %s and start=%d. Earlier parts may be cleared from your context as you read on, so before fetching the next, write down in your own words whatever you will need from this one.]", start, end, total, same, next)
 }

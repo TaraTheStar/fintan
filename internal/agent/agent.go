@@ -497,7 +497,7 @@ func (a *Agent) invoke(ctx context.Context, call llm.ToolCall) (string, bool) {
 	return a.fit(res.LLMOutput), true
 }
 
-// fit cuts one tool result down to a share of the model's window and says so.
+// fit cuts one tool result down to what ResultBudget allows and says so.
 //
 // A result is stored before the next model call and compaction keeps the
 // newest messages whole, so one that is larger than the window would fail
@@ -525,7 +525,7 @@ func (a *Agent) fit(output string) string {
 	}
 	a.roundLeft -= limit
 	return strings.ToValidUTF8(output[:limit], "") +
-		fmt.Sprintf("\n\n[cut here: %d of %d bytes shown, to fit the model's window]", limit, len(output))
+		fmt.Sprintf("\n\n[cut here: %d of %d bytes shown, the most this result may hold]", limit, len(output))
 }
 
 // minResultShown is the least of a result worth showing cut. Below it the
@@ -550,6 +550,8 @@ const minResultShown = 1024
 // is the eighth. Three quarters of the window in bytes, about three
 // sixteenths of it in tokens, is the ceiling when there is no budget to hold
 // to, as when condensing is off.
+//
+// Whatever the window, a result is never more than maxResult.
 func ResultBudget(contextWindow, budget int) int {
 	if contextWindow <= 0 {
 		return 0
@@ -558,8 +560,14 @@ func ResultBudget(contextWindow, budget int) int {
 	if budget > 0 && budget/2 < limit {
 		limit = budget / 2
 	}
-	return limit
+	return min(limit, maxResult)
 }
+
+// maxResult is the most bytes one tool result may hold however large the
+// window is. A share of the window says what fits, and not how long it takes
+// to read: on a small machine a window of a million tokens has room for a
+// result that keeps its person waiting for minutes.
+const maxResult = 32 * 1024
 
 // append adds to in-memory history and persists.
 //
