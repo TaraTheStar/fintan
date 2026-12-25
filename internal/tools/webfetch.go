@@ -42,7 +42,7 @@ type WebFetchTool struct {
 func (WebFetchTool) Name() string { return "web_fetch" }
 func (WebFetchTool) Description() string {
 	return "Fetch a public http(s) URL and return what the page says, as Markdown: the article or main content, without menus, headers and footers. " +
-		"A long page comes in parts; the result says how to ask for the next one. " +
+		"A long page comes in parts; the result says how to ask for the next one. When you want something in particular from a page that may be long, give words to look for in `find` and get only the passages that have them. " +
 		"An address that answers in JSON comes back whole when it is short, and otherwise as an outline of its fields, from which you name the ones you need in `pick`. Scripts are not run, so a page that draws its content with them may come back nearly empty."
 }
 func (WebFetchTool) Parameters() map[string]any {
@@ -58,6 +58,11 @@ func (WebFetchTool) Parameters() map[string]any {
 				"type":        "array",
 				"items":       map[string]any{"type": "string"},
 				"description": "For an address that answers in JSON: the fields to return, as the outline writes them, such as [\"items[].name\", \"items[].url\"]. Everything else is left out",
+			},
+			"find": map[string]any{
+				"type":        "array",
+				"items":       map[string]any{"type": "string"},
+				"description": "Words or short phrases to look for on the page, as it would write them. Returns the passages that have any of them, and where each is. Case makes no difference",
 			},
 		},
 		"required": []string{"url"},
@@ -85,6 +90,10 @@ func (t WebFetchTool) Run(ctx context.Context, args map[string]any, tc *Context)
 	if err != nil {
 		return Result{}, err
 	}
+	phrases, err := findArg(args)
+	if err != nil {
+		return Result{}, err
+	}
 	size := defaultPart
 	if tc != nil && tc.ResultBudget > 0 {
 		// Room is left for the status line and the notes, so that the whole
@@ -98,13 +107,13 @@ func (t WebFetchTool) Run(ctx context.Context, args map[string]any, tc *Context)
 	// A later part comes from the text the first part came from. Fetched
 	// again, the page might have changed and the positions with it. Fields
 	// are picked from the copy that was outlined, for the same reason and
-	// because it was fetched to be picked from.
+	// because it was fetched to be picked from. So is a page searched.
 	key := originOf(tc) + "\n" + raw
 	page, ok := pages.get(key, now)
 	// A later part whose page has left the cache is cut from a fresh fetch,
 	// which may not be the text the earlier parts came from.
 	refetched := !ok && start > 0
-	if !ok || (start == 0 && len(fields) == 0) {
+	if !ok || (start == 0 && len(fields) == 0 && len(phrases) == 0) {
 		if page, err = t.fetch(ctx, raw, tc); err != nil {
 			return Result{}, err
 		}
@@ -112,7 +121,7 @@ func (t WebFetchTool) Run(ctx context.Context, args map[string]any, tc *Context)
 		pages.put(key, page)
 	}
 	text, note := page.text, ""
-	if len(fields) > 0 || (start == 0 && len(text) > size) {
+	if len(fields) > 0 || (start == 0 && len(phrases) == 0 && len(text) > size) {
 		v, isJSON := parseJSON(text)
 		var missing []string
 		picked := false
@@ -133,13 +142,34 @@ func (t WebFetchTool) Run(ctx context.Context, args map[string]any, tc *Context)
 		if len(missing) > 0 {
 			note += "[No such field: " + clipRunes(strings.Join(missing, ", "), 150) + "]\n\n"
 		}
-		if isJSON && !picked && start == 0 && len(text) > size {
+		if isJSON && !picked && start == 0 && len(phrases) == 0 && len(text) > size {
 			return Result{LLMOutput: fmt.Sprintf("%s (%d bytes of JSON)\n\n%s[Too long to show whole. These are its fields, each with an example. Call web_fetch again with the same url and, in pick, the fields you need.]\n\n%s",
 				page.head, len(text), note, outline(v))}, nil
 		}
 	}
 	if start >= len(text) && start > 0 {
 		return Result{}, fmt.Errorf("start=%d is past the end of the page, which has %d bytes of text", start, len(text))
+	}
+	if len(phrases) > 0 {
+		if ok && len(fields) == 0 {
+			note += fmt.Sprintf("[From the copy fetched at %s. To fetch it afresh, leave out find.]\n\n", page.at.Format("15:04:05"))
+		}
+		if page.cut {
+			note += "[Only the beginning of this page was read, since it is very long. What follows is about that much.]\n\n"
+		}
+		out := fmt.Sprintf("%s (%d bytes of text)\n\n%s%s", page.head, len(text), note, find(text, phrases, start, size))
+		if refetched {
+			out = refetchNote + out
+		}
+		return Result{LLMOutput: out}, nil
+	}
+	if start == 0 && len(text) > size {
+		// The first of several parts says what the page has, so that the
+		// one that is wanted can be read next.
+		if h := listHeadings(headingsOf(text), min(headingsCap, size/4)); h != "" {
+			note += h + "\n\n"
+			size -= len(h)
+		}
 	}
 	part, next := slice(text, start, size)
 	out := fmt.Sprintf("%s (%d bytes of text)\n\n%s%s%s", page.head, len(text), note, part, partNote(start, start+len(part), len(text), next, len(fields) > 0))
@@ -182,5 +212,5 @@ func (t WebFetchTool) fetch(ctx context.Context, raw string, tc *Context) (cache
 			return cachedPage{}, err
 		}
 	}
-	return cachedPage{head: resp.Status, text: strings.ToValidUTF8(strings.TrimSpace(text), "")}, nil
+	return cachedPage{head: resp.Status, text: strings.ToValidUTF8(strings.TrimSpace(text), ""), cut: len(body) == fetchCap}, nil
 }

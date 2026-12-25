@@ -105,8 +105,9 @@ see yours.
   around a refusal.
 - `web_fetch` reaches public http(s) addresses only. Private, loopback and
   link-local addresses are refused by the box. No rephrasing changes that.
-  A long page comes in parts: read on with `start` only when what you need
-  was not in the part you have. It does not run scripts, so a page that
+  To learn one thing from a long page, look for it with `find` before you
+  read. A long page comes in parts: read on with `start` only when what you
+  need was not in the part you have. It does not run scripts, so a page that
   comes back nearly empty has to be found another way, or said to be out of
   reach.
 - `web_search` exists only where the Current state says web search is

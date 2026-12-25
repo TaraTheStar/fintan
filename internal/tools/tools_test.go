@@ -649,7 +649,7 @@ func TestWebFetchReturnsALongPageInParts(t *testing.T) {
 		}
 		all.WriteString(res.LLMOutput)
 		calls++
-		m := regexp.MustCompile(`start=(\d+)`).FindStringSubmatch(res.LLMOutput)
+		m := regexp.MustCompile(`and start=(\d+)`).FindStringSubmatch(res.LLMOutput)
 		if m == nil {
 			if !strings.Contains(res.LLMOutput, "End of the page") {
 				t.Errorf("the last part does not say it is the last: %q", clipFor(res.LLMOutput))

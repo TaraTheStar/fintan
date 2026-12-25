@@ -50,6 +50,8 @@ type cachedPage struct {
 	head string
 	text string
 	at   time.Time
+	// cut says the page was longer than what is read of one.
+	cut bool
 }
 
 const (
@@ -111,5 +113,5 @@ func partNote(start, end, total, next int, picked bool) string {
 	if picked {
 		same = "url and pick"
 	}
-	return fmt.Sprintf("\n\n[Part of the page: bytes %d to %d of %d. For what follows, call web_fetch again with the same %s and start=%d. Earlier parts may be cleared from your context as you read on, so before fetching the next, write down in your own words whatever you will need from this one.]", start, end, total, same, next)
+	return fmt.Sprintf("\n\n[Part of the page: bytes %d to %d of %d. For what follows, call web_fetch again with the same %s and start=%d; for something in particular, with find. Earlier parts may be cleared from your context as you read on, so before fetching the next, write down in your own words whatever you will need from this one.]", start, end, total, same, next)
 }
