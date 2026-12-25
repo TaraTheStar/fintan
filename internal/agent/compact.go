@@ -448,11 +448,16 @@ const reclaimProtectTail = 8
 // output puts every one of those outputs *after* the last user message, so a
 // user-anchored reclaim would find nothing to clear and hand a hopeless
 // context straight to the summariser.
+//
+// A round still waiting to be read is never reached, however many results it
+// has. The model may ask for more at once than the tail holds, and one it was
+// never shown reads to it as one it has dealt with.
 func (a *Agent) reclaimFrom() int {
-	if n := len(a.history) - reclaimProtectTail; n > 0 {
-		return n
+	unread := len(a.history)
+	for unread > 0 && a.history[unread-1].Role == "tool" {
+		unread--
 	}
-	return 0
+	return max(0, min(len(a.history)-reclaimProtectTail, unread))
 }
 
 // pinFrom returns the index history is compacted *up to*: everything before it
