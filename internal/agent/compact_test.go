@@ -108,6 +108,33 @@ func TestReclaimReachesPastTheLastUserMessage(t *testing.T) {
 	}
 }
 
+// A round with more results than the protected tail holds is still waiting to
+// be read when the conversation is condensed, so all of it stays. Once the
+// model has answered, it is reclaimed like any other.
+func TestReclaimLeavesARoundNotYetRead(t *testing.T) {
+	a := &Agent{contextWindow: 8192}
+	round := func(n int) {
+		calls := make([]llm.ToolCall, n)
+		for i := range calls {
+			calls[i].ID = fmt.Sprint(i)
+		}
+		a.history = append(a.history, llm.Message{Role: "assistant", ToolCalls: calls})
+		for i := range calls {
+			a.history = append(a.history, llm.Message{Role: "tool", ToolCallID: calls[i].ID, Name: "web_fetch", Content: body(600)})
+		}
+	}
+	a.history = []llm.Message{{Role: "user", Content: body(10)}}
+	round(3)
+	round(2 * reclaimProtectTail)
+	if n := a.reclaimToolOutputs(a.reclaimFrom()); n != 3 {
+		t.Fatalf("cleared %d outputs, want the 3 of the round already read", n)
+	}
+	a.history = append(a.history, llm.Message{Role: "assistant", Content: "Read."})
+	if n := a.reclaimToolOutputs(a.reclaimFrom()); n == 0 {
+		t.Fatal("a round that was read is never reclaimed")
+	}
+}
+
 // Reclaiming replaces the body, keeps the row, says what the call was, and
 // does not re-clear on a second crossing.
 func TestReclaimToolOutputs(t *testing.T) {

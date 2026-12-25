@@ -335,6 +335,10 @@ func serve(args []string) error {
 			// server that has stopped answering would hold that one call,
 			// and everybody behind it, for ever.
 			FirstTokenTimeout: cfg.Model.FirstReplyWait(),
+			// A model server that is restarting or busy says so for a moment
+			// and then answers. Nobody is there to send a task's message
+			// again.
+			StatusRetries: 2,
 			// A local model can fall into repeating itself, in its thinking or
 			// its answer, until it runs out of tokens. With one call at a time
 			// that holds up the household, so the stream is cut when it starts.
