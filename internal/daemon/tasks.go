@@ -260,7 +260,12 @@ func (h *Home) runTask(ctx context.Context, t person.Task) {
 		d.log.Error("cannot open a run of a task", "id", t.ID, "err", err)
 		return
 	}
-	rctx, cancel := context.WithTimeout(ctx, TurnTimeout)
+	// A run has no limit on its whole length. Nobody is waiting on it, and
+	// one cut off by the clock has read everything and reported nothing. What
+	// goes wrong is bounded where it happens: each model call by how long it
+	// may take to begin and how long it may fall silent, each command by its
+	// own time, and the run by how many calls it may make.
+	rctx, cancel := context.WithCancel(ctx)
 	h.mu.Lock()
 	h.runs[c.ID] = cancel
 	h.mu.Unlock()
@@ -344,6 +349,11 @@ func (h *Home) runTask(ctx context.Context, t person.Task) {
 	case !ok && after.Paused && after.Failures >= person.MaxTaskFailures:
 		h.notify(person.Notice{Persona: t.Persona, Conversation: c.ID, Kind: NoticeTask, Title: t.Name,
 			Body: fmt.Sprintf("Paused: its last %d runs failed. Set it going again from the Tasks page.", person.MaxTaskFailures)})
+	case !ok && !stopped:
+		// Told each time and not only once the task is paused: a run that
+		// was to report and did not looks like one with nothing to say.
+		h.notify(person.Notice{Persona: t.Persona, Conversation: c.ID, Kind: NoticeTask, Title: t.Name,
+			Body: "Did not finish. The run shows how far it got." + refusedNote(refused)})
 	case ok && !quiet:
 		// The notice points at the run. What the persona found stays in the
 		// run's conversation.

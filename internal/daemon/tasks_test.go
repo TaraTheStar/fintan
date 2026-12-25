@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -192,10 +193,47 @@ func TestThreeFailedRunsPauseATask(t *testing.T) {
 	if !got.Paused {
 		t.Fatal("three failures in a row did not pause the task")
 	}
-	settled(t, func() bool { return len(taskNotices(t, h)) == 1 }, "its person was not told")
-	if n := taskNotices(t, h)[0]; !strings.Contains(n.Body, "Paused") {
-		t.Errorf("notice = %+v", n)
+	// Each failure is told, and the last one says that the task is paused.
+	settled(t, func() bool { return len(taskNotices(t, h)) == person.MaxTaskFailures }, "its person was not told of each failure")
+	paused := 0
+	for _, n := range taskNotices(t, h) {
+		if strings.Contains(n.Body, "Paused") {
+			paused++
+		} else if !strings.Contains(n.Body, "Did not finish") || n.Conversation == "" {
+			t.Errorf("notice = %+v", n)
+		}
 	}
+	if paused != 1 {
+		t.Errorf("%d notices say the task is paused, want one", paused)
+	}
+}
+
+// A run goes on until its work is done. A clock over the whole of it would
+// also count the time it waits behind other people's calls.
+func TestARunHasNoLimitOnItsWholeLength(t *testing.T) {
+	model := &clocked{Fake: llmtest.Fake{Turns: []llmtest.Turn{{Text: "Done."}}}}
+	d := openWithTasks(t, model)
+	_, h := addPerson(t, d, "Ada")
+	p, _ := h.Store.CreatePersona("Wren", "")
+	task := addTask(t, h, p.ID, timing.Spec{Daily: "07:30"})
+	_ = h.RunTaskNow(task.ID)
+	runs(t, h, task.ID, 1)
+	if model.limited.Load() {
+		t.Error("the run was given a deadline")
+	}
+}
+
+// clocked notes whether a call came with a deadline.
+type clocked struct {
+	llmtest.Fake
+	limited atomic.Bool
+}
+
+func (c *clocked) Chat(ctx context.Context, req llm.ChatRequest) (<-chan llm.Event, error) {
+	if _, ok := ctx.Deadline(); ok {
+		c.limited.Store(true)
+	}
+	return c.Fake.Chat(ctx, req)
 }
 
 func TestAOneShotTaskRunsOnceWhenDue(t *testing.T) {
@@ -441,6 +479,11 @@ func TestAStoppedRunIsNotAFailure(t *testing.T) {
 	}
 	if after, _ := h.Store.Task(task.ID); after.Failures != 0 || after.Paused {
 		t.Errorf("stopping a run counted against the task: %+v", after)
+	}
+	settled(t, func() bool { return !h.Busy(running) }, "the run never went idle")
+	time.Sleep(50 * time.Millisecond)
+	if ns := taskNotices(t, h); len(ns) != 0 {
+		t.Errorf("a run its person stopped filed a notice: %+v", ns)
 	}
 }
 
