@@ -354,6 +354,7 @@ func serve(args []string) error {
 	registry.Register(tools.CalendarTool{})
 	registry.Register(tools.WebFetchTool{})
 	registry.Register(tools.ProposeTaskTool{})
+	registry.Register(tools.ReadTasksTool{})
 	// Left out again for a conversation whose model cannot see.
 	registry.Register(tools.LookTool{})
 	// A run of a task gets less: it can read and remember, and cannot

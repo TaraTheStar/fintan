@@ -152,6 +152,7 @@ func newRig(t *testing.T) *rig {
 	reg.Register(tools.RecallTool{})
 	reg.Register(tools.RemindTool{})
 	reg.Register(tools.ProposeTaskTool{})
+	reg.Register(tools.ReadTasksTool{})
 	run := tools.NewRegistry()
 	run.Register(tools.RecallTool{})
 	run.Register(tools.NothingToReportTool{})

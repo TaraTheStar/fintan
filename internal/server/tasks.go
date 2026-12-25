@@ -103,6 +103,12 @@ type proposalJSON struct {
 	Prompt       string    `json:"prompt"`
 	Recurrence   string    `json:"recurrence"`
 	ExpiresAt    time.Time `json:"expiresAt"`
+	// Task is the task this would change, absent for a new one, and Changes
+	// what would be different. Stale says that task has been changed since,
+	// so that this can only be dismissed.
+	Task    int64  `json:"task,omitempty"`
+	Changes string `json:"changes,omitempty"`
+	Stale   bool   `json:"stale,omitempty"`
 	codeJSON
 }
 
@@ -156,7 +162,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request, a *authn) {
 		if !a.reaches(p.Persona) {
 			continue
 		}
-		j := proposalJSON{ID: p.ID, Persona: p.Persona, Conversation: p.Conversation, Name: p.Name, Prompt: p.Prompt, ExpiresAt: p.ExpiresAt,
+		j := proposalJSON{ID: p.ID, Persona: p.Persona, Conversation: p.Conversation, Name: p.Name, Prompt: p.Prompt, ExpiresAt: p.ExpiresAt, Task: p.Task,
 			codeJSON: codeOut(a.home.Store.Described(p.Code))}
 		if a.device.Narrowed {
 			// What a named secret is, its host and kind, is shown to a
@@ -167,6 +173,14 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request, a *authn) {
 		}
 		if t, err := a.home.Store.PlanTask(p.Draft(), s.now()); err == nil {
 			j.Recurrence = t.Recurrence()
+			for _, old := range all {
+				if old.ID == p.Task {
+					j.Changes = person.SayChanges(old.Changes(t))
+				}
+			}
+		}
+		if p.Task != 0 {
+			j.Stale = !slices.ContainsFunc(all, p.Fits)
 		}
 		proposals = append(proposals, j)
 	}
@@ -288,7 +302,8 @@ func (s *Server) handleProposalDismiss(w http.ResponseWriter, r *http.Request, a
 
 type taskParams struct {
 	// ID names the task to change or set going. Proposal, when set, is a
-	// proposal to approve as it stands; the other fields are then ignored.
+	// proposal to approve as it stands, of a task or of a change to one; the
+	// other fields are then ignored.
 	ID       int64  `json:"id,omitempty"`
 	Proposal int64  `json:"proposal,omitempty"`
 	Persona  string `json:"persona,omitempty"`
@@ -338,6 +353,9 @@ func (p taskParams) plan(s *Server, a *authn) (person.Task, bool, error) {
 		prop, err := a.home.Store.Proposal(p.Proposal)
 		if err != nil || !a.reaches(prop.Persona) {
 			return person.Task{}, false, errNotFound
+		}
+		if prop.Task != 0 {
+			return person.Task{}, false, bad("that is a change to a task, not a new one")
 		}
 		draft, proposed = prop.Draft(), true
 	}
@@ -471,12 +489,32 @@ func taskCreateRun(s *Server, a *authn, raw json.RawMessage) (any, error) {
 	return map[string]any{"id": created.ID}, nil
 }
 
+// replan resolves a request to change a task into the task as it is and as
+// it would be. A change a persona proposed is approved as it stands, and
+// only while the task is still the one it was proposed for: otherwise it
+// would undo what its person has changed since.
 func (p taskParams) replan(s *Server, a *authn) (person.Task, person.Task, error) {
-	old, err := a.task(p.ID)
+	id := p.ID
+	var prop person.TaskProposal
+	if p.Proposal != 0 {
+		var err error
+		if prop, err = a.home.Store.Proposal(p.Proposal); err != nil || prop.Task == 0 || !a.reaches(prop.Persona) {
+			return person.Task{}, person.Task{}, errNotFound
+		}
+		id = prop.Task
+	}
+	old, err := a.task(id)
 	if err != nil {
 		return person.Task{}, person.Task{}, errNotFound
 	}
-	t, err := a.home.Store.PlanTask(p.draft(old.Persona), s.now())
+	draft := p.draft(old.Persona)
+	if p.Proposal != 0 {
+		if !prop.Fits(old) {
+			return person.Task{}, person.Task{}, conflict("the task has been changed since this was proposed; dismiss it, and ask for the change again if you still want it")
+		}
+		draft = prop.Draft()
+	}
+	t, err := a.home.Store.PlanTask(draft, s.now())
 	if err != nil {
 		return person.Task{}, person.Task{}, err
 	}
@@ -499,7 +537,11 @@ func taskEditSummary(s *Server, a *authn, raw json.RawMessage) (shown, error) {
 	if err != nil {
 		return shown{}, err
 	}
-	sentence := fmt.Sprintf("Change the task %q: have %q do this by itself, %s", old.Name, persona.Name, t.Recurrence())
+	sentence := ""
+	if p.Proposal != 0 {
+		sentence = fmt.Sprintf("%q proposed this. It changes %s. ", persona.Name, person.SayChanges(old.Changes(t)))
+	}
+	sentence += fmt.Sprintf("Change the task %q: have %q do this by itself, %s", old.Name, persona.Name, t.Recurrence())
 	if t.Name != old.Name {
 		sentence += fmt.Sprintf(", under the name %q", t.Name)
 	}
@@ -530,6 +572,9 @@ func taskEditRun(s *Server, a *authn, raw json.RawMessage) (any, error) {
 	// it: the approval just given said nothing is left for the next run.
 	if old.Code.Keeps && !t.Code.Keeps {
 		a.home.RemoveTaskFiles(old.ID)
+	}
+	if p.Proposal != 0 {
+		_, _ = a.home.Store.DropProposal(p.Proposal)
 	}
 	a.home.TasksChanged()
 	return map[string]any{"ok": true}, nil

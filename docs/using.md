@@ -77,6 +77,13 @@ this page and tell me what changed". A run can read the web, the persona's
 memory and your calendar, and can remember. It cannot arrange anything that
 happens later. A persona can propose a task; only you can make one.
 
+Ask a persona to change a task it runs and it proposes the change. The Tasks
+page shows the task as it is beside what it would become, and nothing is
+different until you approve it. If a task is given secrets, a persona cannot
+propose a change to its code or to where it connects, nor to the prompt of one
+with a shell. Use **Edit** for those. Stopping and removing a task are yours
+alone.
+
 ## Notices and notifications
 
 A reminder coming due, an alert, a task that ran with something to say, and a

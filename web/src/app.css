@@ -384,6 +384,9 @@ input.every { width: 4.5em; }
 .context .trail { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 .context .row + .row { margin-top: .35rem; }
 /* A task's script, shown as it will run: long lines wrap and are never cut. */
+/* A task as it is beside what a proposed change would make it. */
+.item .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: .8rem 1.4rem; margin-top: .5rem; }
+.item .sides > div { min-width: 0; overflow-wrap: anywhere; }
 .item pre.script { white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0 0; max-height: 16rem; overflow: auto; }
 .item code.long { overflow-wrap: anywhere; }
 /* A heading over a group of choices, which is no one field's label. */

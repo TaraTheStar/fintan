@@ -136,7 +136,7 @@
     }
   }
 
-  const approve = (p) => act(() => touch('task.create', { proposal: p.id }));
+  const approve = (p) => act(() => touch(p.task ? 'task.edit' : 'task.create', { proposal: p.id }));
   const dismiss = (p) => act(() => guard(() => api.del(`/api/task-proposals/${p.id}`)));
   const pause = (t) => act(() => guard(() => api.post(`/api/tasks/${t.id}/pause`)));
   const resume = (t) => act(() => touch('task.resume', { id: t.id }));
@@ -195,6 +195,16 @@
   {/if}
 {/snippet}
 
+{#snippet side(label, t)}
+  <div data-testid={`side-${label.toLowerCase()}`}>
+    <div class="small gold">{label}</div>
+    <strong>{t.name}</strong>
+    <div class="small dim">{t.recurrence}</div>
+    <div class="body">{t.prompt}</div>
+    {@render runsCode(t)}
+  </div>
+{/snippet}
+
 {#snippet run(r)}
   <div class="run small">
     <a data-testid="task-run-link" href={`#/c/${r.conversation}`}>{when(r.at)}</a>
@@ -235,18 +245,34 @@
 
 {#if proposals.length}
   <h2>Proposed</h2>
-  <p class="dim">A persona suggested these. None of them does anything unless you approve it.</p>
+  <p class="dim">A persona suggested these. None of them does or changes anything unless you approve it.</p>
   <div class="card">
     {#each proposals as p (p.id)}
       <div class="item" data-testid="task-proposal">
         <div class="row">
           <h3 class="grow">{p.name}</h3>
-          <button class="primary" data-testid="proposal-approve" onclick={() => approve(p)}>Approve with passkey</button>
+          {#if !p.stale}<button class="primary" data-testid="proposal-approve" onclick={() => approve(p)}>Approve with passkey</button>{/if}
           <button class="quiet" data-testid="proposal-dismiss" onclick={() => dismiss(p)}>Dismiss</button>
         </div>
-        <div class="body">{p.prompt}</div>
-        {@render runsCode(p)}
-        <div class="small dim">{personaName(p.persona)} · {p.recurrence}</div>
+        {#if p.stale}
+          <div class="small bad" data-testid="proposal-stale">
+            The task has been changed since {personaName(p.persona)} proposed this, so it cannot be approved. Ask again if you
+            still want it.
+          </div>
+        {:else if p.task}
+          {@const now = tasks.find((t) => t.id === p.task)}
+          <div class="small" data-testid="proposal-changes">
+            {personaName(p.persona)} would change {p.changes}.
+          </div>
+          <div class="sides">
+            {#if now}{@render side('Now', now)}{/if}
+            {@render side('Proposed', p)}
+          </div>
+        {:else}
+          <div class="body">{p.prompt}</div>
+          {@render runsCode(p)}
+          <div class="small dim">{personaName(p.persona)} · {p.recurrence}</div>
+        {/if}
       </div>
     {/each}
   </div>

@@ -486,6 +486,9 @@ func (s *Store) RemoveTask(id int64) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if err := s.dropChanges(s.db, id); err != nil {
+		return false, err
+	}
 	// Its copies of its secrets go with it, and the pages that held them
 	// are written over.
 	if gone, err := s.db.Exec(`DELETE FROM task_secrets WHERE task = ?`, id); err == nil {
@@ -612,6 +615,10 @@ type TaskProposal struct {
 	Code         TaskCode
 	CreatedAt    time.Time
 	ExpiresAt    time.Time
+	// Task is the task this would change, or 0 for a new one, and basis what
+	// that task was when the change was proposed (Fits).
+	Task  int64
+	basis string
 }
 
 // Draft is the proposal as the task it would become.
@@ -627,22 +634,28 @@ func (s *Store) ProposeTask(d TaskDraft, conversation string, now time.Time) (Ta
 	if err != nil {
 		return TaskProposal{}, err
 	}
+	return s.fileProposal(t, d.When, 0, "", conversation, now)
+}
+
+// fileProposal files a planned task as a proposal: a new one, or what the
+// task it names would become.
+func (s *Store) fileProposal(t Task, when timing.Spec, task int64, basis, conversation string, now time.Time) (TaskProposal, error) {
 	if _, err := s.db.Exec(`DELETE FROM task_proposals WHERE expires_at <= ?`, now.UTC().Format(time.RFC3339)); err != nil {
 		return TaskProposal{}, err
 	}
 	var n int
-	if err := s.db.QueryRow(`SELECT count(*) FROM task_proposals`).Scan(&n); err != nil {
+	// A change already waiting for the same task is about to be replaced.
+	if err := s.db.QueryRow(`SELECT count(*) FROM task_proposals WHERE task = 0 OR task <> ?`, task).Scan(&n); err != nil {
 		return TaskProposal{}, err
 	}
 	if n >= MaxProposals {
 		return TaskProposal{}, refuse("%d proposed tasks are already waiting for your person, which is the limit", n)
 	}
-	when := d.When
 	if when.In != "" {
 		when.In, when.At = "", t.NextFire.UTC().Format(time.RFC3339)
 	}
-	p := TaskProposal{Persona: d.Persona, Conversation: conversation, Name: t.Name, Prompt: t.Prompt, When: when, Code: t.Code,
-		CreatedAt: now, ExpiresAt: now.Add(ProposalTTL)}
+	p := TaskProposal{Persona: t.Persona, Conversation: conversation, Name: t.Name, Prompt: t.Prompt, When: when, Code: t.Code,
+		CreatedAt: now, ExpiresAt: now.Add(ProposalTTL), Task: task, basis: basis}
 	// What a persona proposed is what was said in a conversation, so it is
 	// sealed as that is. The row is made first: its words are bound to its
 	// id.
@@ -652,12 +665,15 @@ func (s *Store) ProposeTask(d TaskDraft, conversation string, now time.Time) (Ta
 		return TaskProposal{}, err
 	}
 	defer tx.Rollback()
+	if err := s.dropChanges(tx, task); err != nil {
+		return TaskProposal{}, err
+	}
 	res, err := tx.Exec(
-		`INSERT INTO task_proposals (persona, conversation, name, prompt, every, daily, cron, at, tz, created_at, expires_at, code, hosts, keeps, secrets)
-		 VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO task_proposals (persona, conversation, name, prompt, every, daily, cron, at, tz, created_at, expires_at, code, hosts, keeps, secrets, task, basis)
+		 VALUES (?, ?, '', '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.Persona, p.Conversation, when.Every, when.Daily, when.Cron, when.At, when.TZ,
 		now.UTC().Format(time.RFC3339), p.ExpiresAt.UTC().Format(time.RFC3339), p.Code.Kind, p.Code.hostLines(), p.Code.Keeps,
-		strings.Join(p.Code.Secrets, "\n"))
+		strings.Join(p.Code.Secrets, "\n"), p.Task, p.basis)
 	if err != nil {
 		return TaskProposal{}, err
 	}
@@ -682,7 +698,7 @@ func (s *Store) ProposeTask(d TaskDraft, conversation string, now time.Time) (Ta
 	return p, tx.Commit()
 }
 
-const proposalCols = `id, persona, conversation, name, prompt, every, daily, cron, at, tz, created_at, expires_at, code, script, hosts, keeps, secrets`
+const proposalCols = `id, persona, conversation, name, prompt, every, daily, cron, at, tz, created_at, expires_at, code, script, hosts, keeps, secrets, task, basis`
 
 func (k sealer) scanProposal(sc interface{ Scan(...any) error }) (TaskProposal, error) {
 	var p TaskProposal
@@ -690,7 +706,7 @@ func (k sealer) scanProposal(sc interface{ Scan(...any) error }) (TaskProposal, 
 	var name, prompt, script stored
 	if err := sc.Scan(&p.ID, &p.Persona, &p.Conversation, &name, &prompt,
 		&p.When.Every, &p.When.Daily, &p.When.Cron, &p.When.At, &p.When.TZ, &created, &expires,
-		&p.Code.Kind, &script, &hosts, &p.Code.Keeps, &secrets); err != nil {
+		&p.Code.Kind, &script, &hosts, &p.Code.Keeps, &secrets, &p.Task, &p.basis); err != nil {
 		return TaskProposal{}, err
 	}
 	p.Code.Hosts, p.Code.Secrets = hostsFromLines(hosts), hostsFromLines(secrets)
@@ -739,6 +755,22 @@ func (s *Store) Proposal(id int64) (TaskProposal, error) {
 // ProposalNotice records which notice told a proposal's person about it.
 func (s *Store) ProposalNotice(id, notice int64) error {
 	_, err := s.db.Exec(`UPDATE task_proposals SET notice = ? WHERE id = ?`, notice, id)
+	return err
+}
+
+// dropChanges deletes any change waiting for a task, and marks the notice
+// about it read: the task is gone, or a newer change takes its place.
+func (s *Store) dropChanges(db interface {
+	Exec(string, ...any) (sql.Result, error)
+}, task int64) error {
+	if task == 0 {
+		return nil
+	}
+	if _, err := db.Exec(`UPDATE notices SET read_at = ? WHERE read_at IS NULL AND id IN (SELECT notice FROM task_proposals WHERE task = ?)`,
+		s.stamp(), task); err != nil {
+		return err
+	}
+	_, err := db.Exec(`DELETE FROM task_proposals WHERE task = ?`, task)
 	return err
 }
 

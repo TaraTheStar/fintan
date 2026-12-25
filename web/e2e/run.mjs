@@ -148,7 +148,9 @@ function scripted() {
             '<iframe src="https://evil.example/frame"></iframe> <form action="https://evil.example/post"><input name="x"></form> ' +
             '<div class="veil"><div class="card">Approve with your passkey</div></div> <style>body{display:none}</style>',
         );
-      } else if (/propose a task/.test(said))
+      } else if (/make the releases task later/.test(said))
+        tool('propose_task', { task: 1, daily: '09:15', prompt: 'Look at the release page and name the new version.' });
+      else if (/propose a task/.test(said))
         tool('propose_task', { name: 'Releases', prompt: 'Look at the release page and say what changed.', daily: '07:30' });
       else if (/release page/.test(said)) text('Version 2 is out.');
       else if (/remember/.test(said)) {
@@ -1454,6 +1456,19 @@ async function scriptedRun(browser) {
     await approve(ada.page, 'every 6h');
     await ada.page.waitForFunction(() => document.querySelectorAll('[data-testid=task]').length === 2);
     await shot(ada.page, 'tasks');
+    await ada.page.goto(box.origin + '/');
+    await ada.page.locator('.conv').first().click();
+    await ada.page.waitForSelector('[data-testid=composer]');
+    await say(ada.page, 'make the releases task later');
+    await ada.page.goto(box.origin + '/#/tasks');
+    await ada.page.waitForSelector('[data-testid=side-proposed]');
+    const [asIs, wouldBe] = [await ada.page.textContent('[data-testid=side-now]'), await ada.page.textContent('[data-testid=side-proposed]')];
+    check(asIs.includes('07:30') && asIs.includes('say what changed') && wouldBe.includes('09:15') && wouldBe.includes('name the new version'), 'a proposed change is shown beside the task as it is');
+    await shot(ada.page, 'task-change');
+    await ada.page.click('[data-testid=proposal-approve]');
+    await approve(ada.page, 'It changes the prompt and when it runs');
+    await ada.page.waitForSelector('[data-testid=task-proposal]', { state: 'detached' });
+    check((await ada.page.locator('[data-testid=task]').count()) === 2, 'approving it changes the task and makes no other');
     const releases = ada.page.locator('[data-testid=task]', { hasText: 'Releases' });
     check(!(await releases.locator('[data-testid=task-run]').isVisible()), 'a task is folded until it is opened');
     await unfold(releases);

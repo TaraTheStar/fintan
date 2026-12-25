@@ -26,6 +26,7 @@ func openWithTasksIn(t *testing.T, dir string, client llm.ChatClient) *Daemon {
 	t.Helper()
 	chat := registry()
 	chat.Register(tools.ProposeTaskTool{})
+	chat.Register(tools.ReadTasksTool{})
 	run := tools.NewRegistry()
 	run.Register(tools.RememberTool{})
 	run.Register(tools.RecallTool{})

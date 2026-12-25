@@ -404,21 +404,50 @@ type personaTasks struct {
 	persona string
 }
 
+// List is the persona's own tasks, stopped ones included. A sibling's are
+// not its to read.
+func (p personaTasks) List() ([]person.Task, error) {
+	all, err := p.home.Store.Tasks()
+	if err != nil {
+		return nil, err
+	}
+	var out []person.Task
+	for _, t := range all {
+		if t.Persona == p.persona {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func (p personaTasks) ProposeChange(task int64, c person.TaskChange, conversation string, now time.Time) (person.TaskProposal, []string, error) {
+	out, changes, err := p.home.Store.ProposeChange(p.persona, task, c, conversation, now)
+	if err != nil {
+		return person.TaskProposal{}, nil, err
+	}
+	p.tell(out, conversation, "A proposed change to a task", "A change to a task was proposed. The task stays as it is unless you approve it on the Tasks page.")
+	return out, changes, nil
+}
+
 func (p personaTasks) Propose(d person.TaskDraft, conversation string, now time.Time) (person.TaskProposal, error) {
 	d.Persona = p.persona
 	out, err := p.home.Store.ProposeTask(d, conversation, now)
 	if err != nil {
 		return person.TaskProposal{}, err
 	}
-	// The notice is not sealed, so it does not carry the proposal's words:
-	// they are what a persona said in a conversation.
-	if id := p.home.notify(person.Notice{Persona: p.persona, Conversation: conversation, Kind: NoticeProposal, Title: "A proposed task",
-		Body: "A task was proposed. It does nothing unless you approve it on the Tasks page."}); id != 0 {
+	p.tell(out, conversation, "A proposed task", "A task was proposed. It does nothing unless you approve it on the Tasks page.")
+	return out, nil
+}
+
+// tell files the notice about a proposal. The notice is not sealed, so it
+// does not carry the proposal's words: they are what a persona said in a
+// conversation.
+func (p personaTasks) tell(out person.TaskProposal, conversation, title, body string) {
+	if id := p.home.notify(person.Notice{Persona: p.persona, Conversation: conversation, Kind: NoticeProposal, Title: title, Body: body}); id != 0 {
 		if err := p.home.Store.ProposalNotice(out.ID, id); err != nil {
 			p.home.daemon.log.Error("cannot tie a proposal to its notice", "err", err)
 		}
 	}
-	return out, nil
 }
 
 // refusedNote says, in a run's notice, which hosts its container tried and
