@@ -161,6 +161,12 @@
   const handedTo = (t) => (t.secrets || []).filter((n) => !loginsOf(t).some((x) => x.name === n));
   const reachedBy = (t) => [...new Set([...(t.hosts || []), ...loginsOf(t).map((x) => x.reaches)])];
 
+  // How a run ended, in a few words, or what it said.
+  function outcome(r) {
+    if (r.busy) return 'running now';
+    return { quiet: 'nothing to report', failed: 'did not finish', stopped: 'stopped' }[r.outcome] || r.said || 'said nothing';
+  }
+
   const when = (s) => new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 </script>
 
@@ -193,14 +199,7 @@
   <div class="run small">
     <a data-testid="task-run-link" href={`#/c/${r.conversation}`}>{when(r.at)}</a>
     {#if r.name}<span>{r.name} · {personaName(r.persona)}</span>{/if}
-    <span class="dim clip grow" class:bad={r.outcome === 'failed'}>
-      {#if r.busy}running now
-      {:else if r.outcome === 'quiet'}nothing to report
-      {:else if r.outcome === 'failed'}did not finish
-      {:else if r.outcome === 'stopped'}stopped
-      {:else}{r.said || 'said nothing'}
-      {/if}
-    </span>
+    <span class="dim clip grow" class:bad={r.outcome === 'failed'}>{outcome(r)}</span>
   </div>
 {/snippet}
 
@@ -256,32 +255,41 @@
 <h2>Yours</h2>
 <div class="card">
   {#each tasks as t (t.id)}
-    <div class="item" data-testid="task">
-      <div class="row">
-        <h3 class="grow">{t.name}</h3>
-        <div class="row">
+    <!-- Folded, a task still says all that may need its person: whether it is
+         going, how it last went, and that it cannot run. -->
+    <details class="item fold" data-testid="task">
+      <summary data-testid="task-fold">
+        <h3>{t.name}</h3>
+        <span class="small dim">
+          {personaName(t.persona)} · {t.recurrence}
           {#if t.paused}
-            {#if !t.once}<button data-testid="task-resume" onclick={() => resume(t)}>Set going with passkey</button>{/if}
+            · <span class="gold" data-testid="task-stopped"
+              >{t.failures >= 3 ? 'stopped after three failed runs' : t.once ? 'has run' : 'stopped'}</span
+            >
           {:else}
-            {#if !t.once}<button class="quiet" data-testid="task-run" onclick={() => runNow(t)}>Run now</button>{/if}
-            <button class="quiet" data-testid="task-pause" onclick={() => pause(t)}>Stop</button>
+            · next {when(t.nextFire)}
           {/if}
-          <button class="quiet" data-testid="task-edit" onclick={() => open(t)}>Edit</button>
-          <button class="quiet" data-testid="task-remove" onclick={() => remove(t)}>Remove</button>
-        </div>
+        </span>
+        {#if t.missing?.length}
+          <span class="small bad">Runs nothing until you edit it</span>
+        {:else if t.runs.length}
+          <span class="small dim clip last" class:bad={t.runs[0].outcome === 'failed'} data-testid="task-last"
+            >{when(t.runs[0].at)}: {outcome(t.runs[0])}</span
+          >
+        {/if}
+      </summary>
+      <div class="row wrap actions">
+        {#if t.paused}
+          {#if !t.once}<button data-testid="task-resume" onclick={() => resume(t)}>Set going with passkey</button>{/if}
+        {:else}
+          {#if !t.once}<button class="quiet" data-testid="task-run" onclick={() => runNow(t)}>Run now</button>{/if}
+          <button class="quiet" data-testid="task-pause" onclick={() => pause(t)}>Stop</button>
+        {/if}
+        <button class="quiet" data-testid="task-edit" onclick={() => open(t)}>Edit</button>
+        <button class="quiet" data-testid="task-remove" onclick={() => remove(t)}>Remove</button>
       </div>
       <div class="body">{t.prompt}</div>
       {@render runsCode(t)}
-      <div class="small dim">
-        {personaName(t.persona)} · {t.recurrence}
-        {#if t.paused}
-          · <span class="gold" data-testid="task-stopped"
-            >{t.failures >= 3 ? 'stopped after three failed runs' : t.once ? 'has run' : 'stopped'}</span
-          >
-        {:else}
-          · next {when(t.nextFire)}
-        {/if}
-      </div>
       {#if t.runs.length}
         <div class="runs" data-testid="task-runs">
           {#each t.runs.slice(0, recent) as r (r.conversation)}{@render run(r)}{/each}
@@ -293,7 +301,7 @@
           {/if}
         </div>
       {/if}
-    </div>
+    </details>
   {:else}
     <div class="dim small it">None yet.</div>
   {/each}
