@@ -373,3 +373,18 @@ func TestTheLinkIsInNothingTheStoreHandsBackButTheFetch(t *testing.T) {
 }
 
 func sprint(v any) string { return fmt.Sprintf("%+v", v) }
+
+// A space in a link's query is sent escaped: a server refuses a request
+// that holds one.
+func TestALinksQueryIsEscaped(t *testing.T) {
+	for raw, want := range map[string]string{
+		"https://example.org/c.ics?name=my work":     "https://example.org/c.ics?name=my%20work",
+		"https://example.org/c.ics?name=my%20work&a": "https://example.org/c.ics?name=my%20work&a",
+		"webcal://example.org/c.ics?q=é #part":       "https://example.org/c.ics?q=%C3%A9%20",
+	} {
+		link, _, err := NormalizeLink(raw)
+		if err != nil || link != want {
+			t.Errorf("%q → %q, %v; want %q", raw, link, err, want)
+		}
+	}
+}
