@@ -50,6 +50,11 @@ const viewport = (() => {
   const m = /^(\d+)x(\d+)$/.exec(process.env.FINTAN_E2E_VIEWPORT || '');
   return m ? { width: Number(m[1]), height: Number(m[2]) } : null;
 })();
+// unfold opens a task on the Tasks page, where it shows only its heading.
+async function unfold(task) {
+  if ((await task.getAttribute('open')) === null) await task.locator('[data-testid=task-fold]').click();
+}
+
 let shotCount = 0;
 async function shot(page, name) {
   const file = String(++shotCount).padStart(2, '0') + '-' + name;
@@ -1294,6 +1299,7 @@ async function scriptedRun(browser) {
       await grace.page.locator('[data-testid=touch-detail]').evaluate((el) => el.scrollTo(0, el.scrollHeight));
       await grace.page.click('[data-testid=touch-approve]');
       await grace.page.locator('[data-testid=task]', { hasText: 'Kiln log' }).waitFor();
+      await unfold(grace.page.locator('[data-testid=task]', { hasText: 'Kiln log' }));
       check(/Runs a script in a container/.test(await grace.page.textContent('[data-testid=task-code]')), 'the task is listed as one that runs a script');
       await shot(grace.page, 'task-script');
       await grace.page.locator('[data-testid=task]', { hasText: 'Kiln log' }).locator('[data-testid=task-run]').click();
@@ -1317,6 +1323,10 @@ async function scriptedRun(browser) {
       await grace.page.click('[data-testid=secret-remove]');
       await grace.page.locator('[data-testid=secret]').waitFor({ state: 'detached' });
       await grace.page.goto(box.origin + '/#/tasks');
+      const kilnTask = grace.page.locator('[data-testid=task]', { hasText: 'Kiln log' });
+      await kilnTask.waitFor();
+      check(/Runs nothing until you edit it/.test(await kilnTask.locator('[data-testid=task-fold]').innerText()), 'a folded task says that it cannot run');
+      await unfold(kilnTask);
       await grace.page.locator('[data-testid=task-missing]').waitFor();
       check(/runs nothing until you edit it/.test(await grace.page.locator('[data-testid=task-missing]').innerText()), 'a task whose secret was removed says it runs nothing');
       await shot(grace.page, 'task-missing-secret');
@@ -1445,6 +1455,8 @@ async function scriptedRun(browser) {
     await ada.page.waitForFunction(() => document.querySelectorAll('[data-testid=task]').length === 2);
     await shot(ada.page, 'tasks');
     const releases = ada.page.locator('[data-testid=task]', { hasText: 'Releases' });
+    check(!(await releases.locator('[data-testid=task-run]').isVisible()), 'a task is folded until it is opened');
+    await unfold(releases);
     await releases.locator('[data-testid=task-run]').click();
     await ada.page.waitForSelector('[data-testid=task-notice]:has-text("something to tell you")');
     check(true, 'a run that found something tells its person');
@@ -1524,6 +1536,10 @@ async function scriptedRun(browser) {
     await tab.close();
     await ada.page.goto(box.origin + '/#/tasks');
     await ada.page.locator('[data-testid=task]', { hasText: 'Releases' }).waitFor();
+    check((await releases.locator('[data-testid=task-last]').innerText()).includes('Version 2 is out.'), 'a folded task says how its last run went');
+    await shot(ada.page, 'tasks-folded');
+    await unfold(releases);
+    await shot(ada.page, 'task-open');
     await releases.locator('[data-testid=task-pause]').click();
     await releases.locator('[data-testid=task-stopped]').waitFor();
     check((await ada.page.locator('[data-testid=touch-summary]').count()) === 0, 'stopping a task takes no passkey');
@@ -1532,6 +1548,7 @@ async function scriptedRun(browser) {
     await releases.locator('[data-testid=task-pause]').waitFor();
     check(true, 'setting it going again takes one');
     const forecast = ada.page.locator('[data-testid=task]', { hasText: 'Forecast' });
+    await unfold(forecast);
     await forecast.locator('[data-testid=task-edit]').click();
     check(
       (await ada.page.inputValue('[data-testid=task-name]')) === 'Forecast' &&
@@ -1551,6 +1568,7 @@ async function scriptedRun(browser) {
     await approve(ada.page, 'every day at 06:15');
     await forecast.locator('text=if it will snow').waitFor();
     check((await forecast.innerText()).includes('every day at 06:15'), 'the task runs as changed once approved');
+    await unfold(forecast);
     await forecast.locator('[data-testid=task-edit]').click();
     check(
       (await ada.page.inputValue('[data-testid=task-form]')) === 'daily' && (await ada.page.inputValue('[data-testid=task-value]')) === '06:15',
@@ -1935,6 +1953,7 @@ async function liveRun(browser) {
     await ada.page.waitForSelector('[data-testid=touch-detail]');
     console.log('  prompt: ' + (await ada.page.textContent('[data-testid=touch-detail]')).replace(/\s+/g, ' ').slice(0, 300));
     await approve(ada.page, 'proposed this');
+    await unfold(ada.page.locator('[data-testid=task]').first());
     await ada.page.click('[data-testid=task-run]');
     await ada.page.waitForSelector('[data-testid=task-notice]:has-text("something to tell you")', { timeout: t });
     await ada.page.locator('[data-testid=task-run-link]').first().click();
@@ -2036,6 +2055,7 @@ async function liveCalendarRun(browser) {
     await ada.page.waitForSelector('[data-testid=touch-summary]');
     await ada.page.click('[data-testid=touch-approve]');
     await ada.page.waitForSelector('[data-testid=task]');
+    await unfold(ada.page.locator('[data-testid=task]').first());
     await ada.page.click('[data-testid=task-run]');
     await ada.page.waitForSelector('[data-testid=task-notice]:has-text("something to tell you")', { timeout: t });
     await ada.page.locator('[data-testid=task-run-link]').first().click();

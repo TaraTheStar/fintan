@@ -294,6 +294,19 @@ mark { background: color-mix(in srgb, var(--gold) 35%, transparent); color: inhe
 /* A choice in such a row is as wide as its words, so it sits beside its label. */
 .item > .row > select { width: auto; flex: none; max-width: 100%; }
 .item > .row > label { margin-bottom: 0; }
+/* An entry that opens to the rest of itself. The mark is drawn here, since a
+   summary laid out as a grid loses its own. */
+.fold > summary {
+  cursor: pointer; list-style: none; position: relative;
+  display: grid; grid-template-columns: minmax(0, 1fr); padding-left: 1.2rem;
+}
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: "▸"; position: absolute; left: 0; color: var(--fg-dim); }
+.fold[open] > summary::before { content: "▾"; }
+.fold > summary h3 { overflow-wrap: anywhere; }
+.fold > .actions { margin: .5rem 0; }
+/* Open, the runs are listed below and the last is not said twice. */
+.fold[open] > summary .last { display: none; }
 .pill {
   font-family: "JetBrains Mono", monospace; font-size: .72rem; border: 1px solid var(--line);
   border-radius: 99px; padding: .05rem .5rem; color: var(--fg-dim);
