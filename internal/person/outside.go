@@ -153,6 +153,11 @@ func NormalizeLink(raw string) (link, host string, err error) {
 	if link = u.String(); len(link) > maxLinkURL {
 		return "", "", refuse("the link is longer than %d characters", maxLinkURL)
 	}
+	// Hosts are read more strictly under https than under webcal, and https
+	// is how it will be fetched.
+	if _, perr = url.Parse(link); perr != nil {
+		return "", "", refuse("that link names no host")
+	}
 	return link, u.Hostname(), nil
 }
 
