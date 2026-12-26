@@ -380,6 +380,7 @@ func (s *Store) DeleteConversation(id string) error {
 		`DELETE FROM task_proposals WHERE conversation = ?`,
 		`DELETE FROM conversation_hosts WHERE conversation = ?`,
 		`DELETE FROM host_asks WHERE conversation = ?`,
+		`DELETE FROM forget_asks WHERE conversation = ?`,
 		`DELETE FROM conversation_secrets WHERE conversation = ?`,
 		`DELETE FROM conversations WHERE id = ?`,
 	} {
@@ -439,6 +440,7 @@ func (s *Store) DeleteSealed() error {
 		`DELETE FROM task_proposals`,
 		`DELETE FROM conversation_hosts`,
 		`DELETE FROM host_asks`,
+		`DELETE FROM forget_asks`,
 		`DELETE FROM conversation_secrets`,
 		`DELETE FROM secrets`,
 		`UPDATE task_secrets SET value = NULL`,

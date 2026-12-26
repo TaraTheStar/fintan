@@ -24,6 +24,8 @@ type Binding struct {
 	Banks     *bank.Set
 	Reminders tools.Reminders
 	Tasks     tools.Tasks
+	// Forgetting files what a persona asks to have forgotten.
+	Forgetting tools.Forgetting
 	// Calendar is the calendar of the persona's person. It is the same one
 	// under every persona of theirs.
 	Calendar tools.Calendar
@@ -184,7 +186,7 @@ func (c *Live) Open(conversation string) (*Agent, error) {
 		}
 	}
 	tc := o.ToolCtx.WithBanks(b.Banks)
-	tc.Reminders, tc.Tasks, tc.Calendar = b.Reminders, b.Tasks, b.Calendar
+	tc.Reminders, tc.Tasks, tc.Calendar, tc.Forgetting = b.Reminders, b.Tasks, b.Calendar, b.Forgetting
 	tc.Persona, tc.Conversation = persona, conversation
 	if b.Shell != nil {
 		tc.Shell = b.Shell(conversation)
@@ -206,7 +208,7 @@ func (c *Live) Open(conversation string) (*Agent, error) {
 			// The seams a run must not have are taken away here as well as
 			// left out of its registry, so a tool that reached the registry
 			// by mistake would still find nothing to arrange with.
-			tc.Reminders, tc.Tasks, tc.Calendar, tc.Quiet = nil, nil, nil, run.Quiet
+			tc.Reminders, tc.Tasks, tc.Calendar, tc.Forgetting, tc.Quiet = nil, nil, nil, nil, run.Quiet
 			// A run never has the conversation's shell. One whose task was
 			// approved with a shell has the run's own.
 			tc.Shell = run.Shell

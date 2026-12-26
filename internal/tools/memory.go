@@ -167,6 +167,10 @@ func (RecallTool) Run(ctx context.Context, args map[string]any, tc *Context) (Re
 	// single bank it is noise on every result; with several it is the
 	// difference between two facts the model must not conflate.
 	label := len(tc.Banks.Readable()) > 1
+	// Numbered only where the persona may ask for the record to go. Two
+	// banks count apart, so a number on a line of "about me" would name
+	// some other record of the persona's own.
+	own := tc.Banks.Writable()
 	room := recallWhole
 	if tc.ResultBudget > 0 {
 		// Half, since the titles need space too, and a result over the
@@ -176,7 +180,11 @@ func (RecallTool) Run(ctx context.Context, args map[string]any, tc *Context) (Re
 	shortened := 0
 	var b strings.Builder
 	for i, r := range records {
-		fmt.Fprintf(&b, "[%s] %s (%s", kindLabel(r.Kind), r.Title, r.CreatedAt.Format("2006-01-02"))
+		fmt.Fprintf(&b, "[%s] %s (", kindLabel(r.Kind), r.Title)
+		if own != "" && r.Bank == own {
+			fmt.Fprintf(&b, "#%d, ", r.ID)
+		}
+		b.WriteString(r.CreatedAt.Format("2006-01-02"))
 		if label {
 			fmt.Fprintf(&b, ", %s", r.Bank)
 		}

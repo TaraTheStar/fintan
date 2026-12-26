@@ -26,7 +26,10 @@ A persona has a name, a character you write, and a memory of its own. One
 persona's memory is not another's. What you write in **About me**, on the
 Memory page, is read by all of them.
 
-The **Memory** page shows what each has kept.
+The **Memory** page shows what each has kept, and you can have it forget any of
+it there. You can also tell a persona that something it remembers is wrong: it
+saves the correction and asks to forget the old memory. The conversation shows
+you the memory, and it goes only when you approve with your passkey.
 
 ## Conversations
 

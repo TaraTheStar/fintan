@@ -4,8 +4,8 @@ package bank
 
 // Removal is the person's, never the model's. No tool is handed these: a
 // persona that could strike a record could be talked into forgetting what its
-// person told it to keep. They are reached from the page a signed-in person
-// uses to look at their own memory.
+// person told it to keep. It can ask, and they are reached only by its
+// person's own approval.
 
 // Remove strikes one record by id, reporting whether it existed.
 func (b *Bank) Remove(id int64) (bool, error) {

@@ -206,6 +206,21 @@ func (b *Bank) OfKind(kind string, limit int) ([]Record, int, error) {
 	return recs, total, err
 }
 
+// Get returns one record by id, and whether there is one.
+func (b *Bank) Get(id int64) (Record, bool, error) {
+	rows, err := b.db.Query(
+		`SELECT id, kind, title, body, url, created_at, origin_bank, origin_session
+		 FROM records WHERE id = ?`, id)
+	if err != nil {
+		return Record{}, false, err
+	}
+	recs, err := b.scanRecords(rows)
+	if err != nil || len(recs) == 0 {
+		return Record{}, false, err
+	}
+	return recs[0], true, nil
+}
+
 // Since returns records created at or after t, newest first.
 func (b *Bank) Since(t time.Time) ([]Record, error) {
 	rows, err := b.db.Query(

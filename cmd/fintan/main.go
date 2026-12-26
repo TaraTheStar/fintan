@@ -350,6 +350,7 @@ func serve(args []string) error {
 	registry := tools.NewRegistry()
 	registry.Register(tools.RememberTool{})
 	registry.Register(tools.RecallTool{})
+	registry.Register(tools.ForgetTool{})
 	registry.Register(tools.RemindTool{})
 	registry.Register(tools.CalendarTool{})
 	registry.Register(tools.WebFetchTool{})

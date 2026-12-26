@@ -426,11 +426,12 @@ func (h *Home) bind(persona string) (agent.Binding, error) {
 		return agent.Binding{}, err
 	}
 	b := agent.Binding{
-		System:    SystemPrompt(h.personName, p),
-		Banks:     banks,
-		Reminders: personaReminders{home: h, persona: persona},
-		Tasks:     personaTasks{home: h, persona: persona},
-		Calendar:  h.Calendar(),
+		System:     SystemPrompt(h.personName, p),
+		Banks:      banks,
+		Reminders:  personaReminders{home: h, persona: persona},
+		Tasks:      personaTasks{home: h, persona: persona},
+		Forgetting: forgetting{home: h},
+		Calendar:   h.Calendar(),
 	}
 	// The shell is offered only to somebody the operator has given
 	// containers. Everybody else is offered what they always were.
