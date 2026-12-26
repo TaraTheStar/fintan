@@ -127,6 +127,14 @@ func (RecallTool) Parameters() map[string]any {
 // maxRecall bounds how many records one recall returns.
 const maxRecall = 50
 
+// recallWhole is about how many bytes of bodies one recall returns whole. A
+// body is only ever read through here, so the first is never shortened; the
+// bound is there because a broad search can match fifty of them.
+const recallWhole = 8 * 1024
+
+// maxExcerpt bounds a shortened body, in runes.
+const maxExcerpt = 240
+
 func (RecallTool) Run(ctx context.Context, args map[string]any, tc *Context) (Result, error) {
 	query, err := strArg(args, "query")
 	if err != nil {
@@ -159,19 +167,37 @@ func (RecallTool) Run(ctx context.Context, args map[string]any, tc *Context) (Re
 	// single bank it is noise on every result; with several it is the
 	// difference between two facts the model must not conflate.
 	label := len(tc.Banks.Readable()) > 1
+	room := recallWhole
+	if tc.ResultBudget > 0 {
+		// Half, since the titles need space too, and a result over the
+		// budget has its end cut off, where the line about shortening is.
+		room = min(room, tc.ResultBudget/2)
+	}
+	shortened := 0
 	var b strings.Builder
-	for _, r := range records {
+	for i, r := range records {
 		fmt.Fprintf(&b, "[%s] %s (%s", kindLabel(r.Kind), r.Title, r.CreatedAt.Format("2006-01-02"))
 		if label {
 			fmt.Fprintf(&b, ", %s", r.Bank)
 		}
 		b.WriteString(")\n")
 		if r.Body != "" {
-			fmt.Fprintf(&b, "  %s\n", firstLines(r.Body, 3))
+			body := r.Body
+			if i > 0 && len(body) > room {
+				if short := excerpt(body); short != body {
+					body = short
+					shortened++
+				}
+			}
+			room -= len(body)
+			fmt.Fprintf(&b, "  %s\n", strings.ReplaceAll(body, "\n", "\n  "))
 		}
 		if r.URL != "" {
 			fmt.Fprintf(&b, "  %s\n", r.URL)
 		}
+	}
+	if shortened > 0 {
+		fmt.Fprintf(&b, "\n%d of these are shortened, each ending in \"… (shortened)\". To read one whole, recall the words of its title with limit 1.\n", shortened)
 	}
 	return Result{LLMOutput: b.String()}, nil
 }
@@ -183,10 +209,18 @@ func kindLabel(kind string) string {
 	return kind
 }
 
-func firstLines(s string, n int) string {
-	lines := strings.Split(s, "\n")
-	if len(lines) > n {
-		lines = append(lines[:n], "…")
+// excerpt is the start of a body, three lines at most, marked where it was
+// cut. A body that short already comes back as it is.
+func excerpt(s string) string {
+	short := s
+	if lines := strings.SplitN(s, "\n", 4); len(lines) > 3 {
+		short = strings.Join(lines[:3], "\n")
 	}
-	return strings.Join(lines, "\n  ")
+	if r := []rune(short); len(r) > maxExcerpt {
+		short = string(r[:maxExcerpt])
+	}
+	if short == s {
+		return s
+	}
+	return short + "… (shortened)"
 }

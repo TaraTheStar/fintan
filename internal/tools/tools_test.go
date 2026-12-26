@@ -216,6 +216,58 @@ func TestRecallOrder(t *testing.T) {
 	}
 }
 
+// A body has no other way back to its persona, so recall gives the best match
+// whole whatever its length, and says so when it shortens the ones after it.
+func TestRecallReadsAWholeNote(t *testing.T) {
+	reg := bank.NewRegistry(t.TempDir())
+	t.Cleanup(func() { reg.Close() })
+	set, err := reg.Set([]string{"own"}, "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	long := strings.Repeat("a step\n", 500) + "the last step"
+	if len(long) > MaxMemoryBody {
+		t.Fatalf("the body is %d bytes, more than remember keeps", len(long))
+	}
+	recall := func(args map[string]any, budget int) string {
+		t.Helper()
+		res, err := RecallTool{}.Run(context.Background(), args, &Context{Banks: set, ResultBudget: budget})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.LLMOutput
+	}
+
+	if _, err := set.Add(bank.Record{Title: "Printer zero", Body: long}); err != nil {
+		t.Fatal(err)
+	}
+	if got := recall(map[string]any{"query": "printer"}, 0); !strings.Contains(got, "the last step") || strings.Contains(got, "shortened") {
+		t.Errorf("one long note did not come back whole: %q", got)
+	}
+
+	for _, n := range []string{"one", "two", "three", "four", "five"} {
+		if _, err := set.Add(bank.Record{Title: "Printer " + n, Body: long}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct{ budget, whole int }{{0, 2}, {32 * 1024, 2}, {6000, 1}} {
+		got := recall(map[string]any{"query": "printer"}, tt.budget)
+		if n := strings.Count(got, "the last step"); n != tt.whole {
+			t.Errorf("budget %d: %d notes whole, want %d", tt.budget, n, tt.whole)
+		}
+		if want := fmt.Sprintf("%d of these are shortened", 6-tt.whole); !strings.Contains(got, want) {
+			t.Errorf("budget %d: the result does not say %q", tt.budget, want)
+		}
+		if tt.budget > 0 && len(got) > tt.budget {
+			t.Errorf("budget %d: the result is %d bytes", tt.budget, len(got))
+		}
+	}
+	// What the result says to do reads the note that was shortened.
+	if got := recall(map[string]any{"query": "printer five", "limit": 1.0}, 0); !strings.Contains(got, "Printer five") || !strings.Contains(got, "the last step") {
+		t.Errorf("a note recalled by its title = %q", got)
+	}
+}
+
 // Having no memory must read differently from having looked and found
 // nothing: a model that cannot tell the two will invent continuity.
 func TestMemoryToolsSayWhenThereIsNoMemory(t *testing.T) {
