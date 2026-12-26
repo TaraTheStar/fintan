@@ -268,6 +268,71 @@ func TestRecallReadsAWholeNote(t *testing.T) {
 	}
 }
 
+// A search asked as a question still finds the memory it is about, and says
+// that not every word matched.
+func TestRecallFallsBackToSomeOfTheWords(t *testing.T) {
+	reg := bank.NewRegistry(t.TempDir())
+	t.Cleanup(func() { reg.Close() })
+	set, err := reg.Set([]string{"own"}, "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for title, body := range map[string]string{
+		"Takes tea with sugar": "Ada takes her tea with sugar.",
+		"The kiln":             "It holds heat overnight.",
+	} {
+		if _, err := set.Add(bank.Record{Title: title, Body: body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tt := range []struct {
+		query, order      string
+		partial, tea, any bool
+	}{
+		{"tea sugar", "relevance", false, true, true},
+		{"how Ada takes her tea", "relevance", true, true, true},
+		{"how Ada takes her tea", "newest", true, true, true},
+		// The short words begin words of the kiln's, and are not searched for.
+		{"is it h coffee", "relevance", false, false, false},
+	} {
+		res, err := RecallTool{}.Run(context.Background(), map[string]any{"query": tt.query, "order": tt.order}, &Context{Banks: set})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := res.LLMOutput
+		if strings.Contains(got, "has all of those words") != tt.partial || strings.Contains(got, "tea with sugar") != tt.tea || strings.Contains(got, "Nothing in memory matches") == tt.any || strings.Contains(got, "kiln") {
+			t.Errorf("recall %q, %s = %q", tt.query, tt.order, got)
+		}
+	}
+}
+
+// A memory is dated as the clock its persona is shown is, or one saved in
+// the evening reads as tomorrow's.
+func TestRecallDatesInLocalTime(t *testing.T) {
+	was := time.Local
+	t.Cleanup(func() { time.Local = was })
+	reg := bank.NewRegistry(t.TempDir())
+	t.Cleanup(func() { reg.Close() })
+	set, err := reg.Set([]string{"own"}, "own")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := set.Add(bank.Record{Title: "Tea"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, hours := range []int{-12, 14} {
+		time.Local = time.FixedZone("there", hours*3600)
+		recs, err := set.Recent(1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := RecallTool{}.Run(context.Background(), map[string]any{"query": "tea"}, &Context{Banks: set})
+		if want := recs[0].CreatedAt.In(time.Local).Format("2006-01-02"); err != nil || !strings.Contains(res.LLMOutput, want) {
+			t.Errorf("at %d hours, recall = %q, %v, want %s", hours, res.LLMOutput, err, want)
+		}
+	}
+}
+
 // Having no memory must read differently from having looked and found
 // nothing: a model that cannot tell the two will invent continuity.
 func TestMemoryToolsSayWhenThereIsNoMemory(t *testing.T) {

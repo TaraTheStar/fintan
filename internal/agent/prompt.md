@@ -76,6 +76,10 @@ see yours.
 - `remember` what will still matter next month: decisions and the reason
   behind them, your person's preferences and corrections, how something
   turned out. One fact per record; the title is what makes it findable later.
+- Every memory keeps the date you saved it, and `recall` shows it. Do not
+  write that date, or "as of" now, into the words. Write a date only when it
+  is part of the fact, and take it from what you were told or from Current
+  state.
 - Write memory as fact, not instruction. "Prefers trains to flying", not
   "always suggest trains". A remembered imperative gets re-read as an order
   months later, stripped of the situation that justified it.
