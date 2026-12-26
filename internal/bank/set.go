@@ -148,12 +148,18 @@ func (s *Set) Add(r Record) (int64, error) {
 // index, and only the caller's already-authorised results are merged before
 // ranking. Nothing derived is ever built across banks.
 func (s *Set) Recall(query string, limit int) ([]Record, error) {
-	return s.recallAt(query, limit, time.Now())
+	return s.recallAt(query, limit, time.Now(), (*Bank).Search)
+}
+
+// RecallAny is Recall for records with any of the query's words. It is for
+// when none has them all, and its caller says that is what it returns.
+func (s *Set) RecallAny(query string, limit int) ([]Record, error) {
+	return s.recallAt(query, limit, time.Now(), (*Bank).SearchAny)
 }
 
 // recallAt is Recall with an injected clock, so the recency term is testable
 // against a fixed instant.
-func (s *Set) recallAt(query string, limit int, now time.Time) ([]Record, error) {
+func (s *Set) recallAt(query string, limit int, now time.Time, search func(*Bank, string, int) ([]Scored, error)) ([]Record, error) {
 	if !s.CanRead() {
 		return nil, nil
 	}
@@ -167,7 +173,7 @@ func (s *Set) recallAt(query string, limit int, now time.Time) ([]Record, error)
 	fetch := max(limit*4, 40)
 	var cands []Scored
 	for _, b := range s.read {
-		got, err := b.Search(query, fetch)
+		got, err := search(b, query, fetch)
 		if err != nil {
 			return nil, fmt.Errorf("search bank %q: %w", b.Name(), err)
 		}

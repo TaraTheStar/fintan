@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/TaraTheStar/fintan/internal/bank"
 )
@@ -160,6 +161,14 @@ func (RecallTool) Run(ctx context.Context, args map[string]any, tc *Context) (Re
 	if err != nil {
 		return Result{}, fmt.Errorf("search memory: %w", err)
 	}
+	// A query is matched on every word, and one asked as a question has words
+	// no record would. "Nothing" there reads as there being no such memory.
+	partial := len(records) == 0
+	if partial {
+		if records, err = tc.Banks.RecallAny(query, limit); err != nil {
+			return Result{}, fmt.Errorf("search memory: %w", err)
+		}
+	}
 	if len(records) == 0 {
 		return Result{LLMOutput: "Nothing in memory matches."}, nil
 	}
@@ -179,12 +188,15 @@ func (RecallTool) Run(ctx context.Context, args map[string]any, tc *Context) (Re
 	}
 	shortened := 0
 	var b strings.Builder
+	if partial {
+		b.WriteString("Nothing in memory has all of those words. These have some of them, best match first, and may be about something else:\n")
+	}
 	for i, r := range records {
 		fmt.Fprintf(&b, "[%s] %s (", kindLabel(r.Kind), r.Title)
 		if own != "" && r.Bank == own {
 			fmt.Fprintf(&b, "#%d, ", r.ID)
 		}
-		b.WriteString(r.CreatedAt.Format("2006-01-02"))
+		b.WriteString(r.CreatedAt.In(time.Local).Format("2006-01-02"))
 		if label {
 			fmt.Fprintf(&b, ", %s", r.Bank)
 		}

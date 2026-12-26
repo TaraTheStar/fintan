@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	azstore "github.com/TaraTheStar/azoth/store"
 )
@@ -123,7 +124,16 @@ func (b *Bank) Add(r Record) (int64, error) {
 // punctuation and FTS operators can never make it a syntax error. A query with
 // no searchable term (all punctuation) matches nothing.
 func (b *Bank) Search(query string, fetch int) ([]Scored, error) {
-	match := ftsQuery(query)
+	return b.search(ftsQuery(query), fetch)
+}
+
+// SearchAny is Search for records with any of the query's words rather than
+// all of them.
+func (b *Bank) SearchAny(query string, fetch int) ([]Scored, error) {
+	return b.search(ftsAny(query), fetch)
+}
+
+func (b *Bank) search(match string, fetch int) ([]Scored, error) {
 	if match == "" {
 		return nil, nil
 	}
@@ -352,11 +362,32 @@ func salience(kind string) float64 {
 // prefix so "network" finds "networking". Returns "" when nothing
 // searchable survives — e.g. a query of pure punctuation.
 func ftsQuery(query string) string {
+	return strings.Join(ftsTerms(query), " ")
+}
+
+// ftsAny is ftsQuery with the terms OR-ed. A term is a prefix, so one of a
+// letter or two would match nearly everything by itself: those are left out
+// where the query has longer ones.
+func ftsAny(query string) string {
+	terms := ftsTerms(query)
+	var long []string
+	for _, t := range terms {
+		if utf8.RuneCountInString(t) > len(`""*`)+2 {
+			long = append(long, t)
+		}
+	}
+	if len(long) > 0 {
+		terms = long
+	}
+	return strings.Join(terms, " OR ")
+}
+
+func ftsTerms(query string) []string {
 	terms := strings.FieldsFunc(query, func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsNumber(r)
 	})
 	for i, t := range terms {
 		terms[i] = `"` + t + `"*`
 	}
-	return strings.Join(terms, " ")
+	return terms
 }
