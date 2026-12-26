@@ -407,6 +407,8 @@ export async function loadTranscript(id) {
     // A count that moves when what its container may reach, or is waiting
     // to, has changed.
     network: app.transcripts[id]?.network ?? 0,
+    // The same for what its persona asks to have forgotten.
+    forgetting: app.transcripts[id]?.forgetting ?? 0,
   };
   const l = ensureLive(id);
   if (out.conversation.busy) begin(l);
@@ -641,6 +643,10 @@ function onEvent(ev) {
     case 'network':
       // It carries no host: the page asks for what it may be shown.
       if (t) t.network = (t.network ?? 0) + 1;
+      break;
+    case 'forgetting':
+      // It carries no memory: the page asks.
+      if (t) t.forgetting = (t.forgetting ?? 0) + 1;
       break;
     case 'context':
       if (fresh) t.context = { used: d.used || 0, limit: d.limit || 0, window: d.window || 0 };

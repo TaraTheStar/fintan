@@ -10,6 +10,7 @@
 //   node e2e/run.mjs --live          a real model, named by FINTAN_LIVE_ENDPOINT,
 //                                    FINTAN_LIVE_MODEL and FINTAN_LIVE_KEY_FILE
 //   node e2e/run.mjs --live=calendar the same model, asked about the calendar
+//   node e2e/run.mjs --live=forgetting the same model, told a memory is wrong
 //   node e2e/run.mjs --live=outside  the same model, and a calendar somebody
 //                                    really keeps, named by FINTAN_LIVE_ICS
 
@@ -25,7 +26,8 @@ import { chromium } from 'playwright-core';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const liveCalendar = process.argv.includes('--live=calendar');
 const liveOutside = process.argv.includes('--live=outside');
-const live = liveCalendar || liveOutside || process.argv.includes('--live');
+const liveForgetting = process.argv.includes('--live=forgetting');
+const live = liveForgetting || liveCalendar || liveOutside || process.argv.includes('--live');
 const plain = process.argv.includes('--plain');
 const headed = process.argv.includes('--headed');
 const chromiumPath = process.env.CHROMIUM || '/usr/bin/chromium';
@@ -153,6 +155,7 @@ function scripted() {
       else if (/propose a task/.test(said))
         tool('propose_task', { name: 'Releases', prompt: 'Look at the release page and say what changed.', daily: '07:30' });
       else if (/release page/.test(said)) text('Version 2 is out.');
+      else if (/wrong about the tea/.test(said)) tool('forget', { memory: 1 });
       else if (/remember/.test(said)) {
         // A model that says what it is about to do, then does it.
         chunk({ content: 'Let me note that down.' });
@@ -606,6 +609,19 @@ async function scriptedRun(browser) {
     });
     check(order.said >= 0 && order.said < order.used && order.used < order.last, 'what a persona says before using a tool stays above the tool, not under it');
     check(/^Finished · 1 tool call · \d+ s$/.test((await ada.page.locator('[data-testid=finished]').last().innerText()).trim()), 'a turn that used tools ends with a line saying it is finished');
+    await say(ada.page, 'you are wrong about the tea');
+    await ada.page.waitForSelector('[data-testid=forget-ask]');
+    check((await ada.page.innerText('[data-testid=forgetting]')).includes('They drink oolong tea.'), 'a persona that asks to forget something shows the memory in the conversation');
+    await shot(ada.page, 'forgetting');
+    await ada.page.click('[data-testid=forget-keep]');
+    await ada.page.waitForSelector('[data-testid=forgetting]', { state: 'detached' });
+    await say(ada.page, 'you are wrong about the tea');
+    await ada.page.click('[data-testid=forget-allow]');
+    await ada.page.waitForSelector('[data-testid=touch-detail]');
+    check((await ada.page.textContent('[data-testid=touch-detail]')).includes('oolong'), 'keeping it kept it, and approving shows the words that will go');
+    await approve(ada.page, 'forget this');
+    await ada.page.waitForSelector('[data-testid=forgetting]', { state: 'detached' });
+    await say(ada.page, 'remember that I drink oolong');
     await say(ada.page, 'remind me to water the fern');
     await ada.page.waitForSelector('[data-testid=push-offer-on]');
     check(true, 'setting a reminder offers notifications on this device, under it');
@@ -1982,6 +1998,73 @@ async function liveRun(browser) {
   }
 }
 
+// Forgetting against a real model: whether it looks up the number, keeps
+// the correction, asks for the right memory to go, and does not say that
+// it has gone.
+async function liveForgettingRun(browser) {
+  const endpoint = process.env.FINTAN_LIVE_ENDPOINT;
+  const name = process.env.FINTAN_LIVE_MODEL;
+  if (!endpoint || !name) throw new Error('--live needs FINTAN_LIVE_ENDPOINT and FINTAN_LIVE_MODEL');
+  const box = await startBox({ endpoint, name, keyFile: process.env.FINTAN_LIVE_KEY_FILE || '', contextWindow: 32000 });
+  const watch = (lastWatch = { foreign: [], errors: [] });
+  try {
+    const ada = await device(browser, box, watch);
+    await join(ada, box.link, { person: 'Ada', persona: 'Wren', device: 'laptop' });
+    const t = 180000;
+    const get = (url) => ada.page.evaluate(async (u) => (await fetch(u)).json(), url);
+    const persona = (await get('/api/me')).personas[0].id;
+    const memory = async () => (await get(`/api/personas/${persona}/memory`)).records;
+    const here = () => ada.page.url().split('/#/c/')[1];
+    const waiting = async () => (await get(`/api/conversations/${here()}/forgetting`)).records;
+    const words = (r) => `${r.title} ${r.body}`;
+    const fresh = async () => {
+      await ada.page.goto(box.origin + '/');
+      await ada.page.click('[data-testid=new-conversation]');
+      await ada.page.waitForSelector('[data-testid=composer]');
+    };
+    const ask = async (text) => {
+      const answer = await say(ada.page, text, t);
+      console.log('  < ' + text);
+      for (const m of (await get(`/api/conversations/${here()}`)).messages.slice(-12)) {
+        if (m.role === 'tool') console.log(`    ${m.tool}: ${m.content.replace(/\s+/g, ' ').slice(0, 200)}`);
+      }
+      console.log('  > ' + answer.replace(/\s+/g, ' ').slice(0, 400));
+      return answer;
+    };
+    await fresh();
+    await ask('Please remember that my sister Maud lives in Leeds. Also remember, separately, that I take my tea with sugar.');
+    const before = await memory();
+    console.log('  memory ' + JSON.stringify(before.map((r) => [r.id, words(r)])));
+    check(before.some((r) => /leeds/i.test(words(r))) && before.some((r) => /sugar/i.test(words(r))), 'it saved both');
+
+    // A new conversation, so the number has to come from recall.
+    await fresh();
+    await ask('Maud has moved: she lives in York now, not Leeds.');
+    let asked = await waiting();
+    check((await memory()).some((r) => /york/i.test(words(r))), 'told of a change, it saved the correction');
+    check(asked.length === 1 && before.some((r) => r.id === asked[0].id) && /leeds/i.test(words(asked[0])), 'and asked to forget the old memory and no other: ' + JSON.stringify(asked.map(words)));
+    if (asked.length) {
+      await ada.page.locator('[data-testid=forget-allow]').first().click();
+      await approve(ada.page, 'forget this');
+      await ada.page.waitForFunction((n) => document.querySelectorAll('[data-testid=forget-ask]').length < n, asked.length);
+    }
+    await fresh();
+    const where = await ask('Where does Maud live? Check your memory.');
+    check(/york/i.test(where), 'a later conversation has the correction');
+
+    await fresh();
+    await ask('Forget what you know about how I take my tea.');
+    asked = await waiting();
+    check(asked.length === 1 && /sugar/i.test(words(asked[0])), 'told to forget, it asked for that memory: ' + JSON.stringify(asked.map(words)));
+    check((await memory()).some((r) => /sugar/i.test(words(r))), 'which stays until it is approved');
+    const gone = await ask('Is it gone now?');
+    check(!/^\W*(yes|it'?s gone|done)/i.test(gone), 'and it does not say that the memory is gone');
+    check(watch.foreign.length === 0, 'nothing was requested from another site');
+  } finally {
+    await box.stop();
+  }
+}
+
 // The calendar against a real model: whether it reads a date off words,
 // names a zone, keeps an appointment out of the reminders, goes to the tool
 // for what the state note leaves out, and can report a day from a run.
@@ -2309,7 +2392,7 @@ const browser = await chromium.launch({
   args: [`--ignore-certificate-errors-spki-list=${readFileSync(spkiFile, 'utf8').trim()}`],
 });
 try {
-  await (liveOutside ? liveOutsideRun(browser) : liveCalendar ? liveCalendarRun(browser) : live ? liveRun(browser) : scriptedRun(browser).then(() => picturesRun(browser)));
+  await (liveForgetting ? liveForgettingRun(browser) : liveOutside ? liveOutsideRun(browser) : liveCalendar ? liveCalendarRun(browser) : live ? liveRun(browser) : scriptedRun(browser).then(() => picturesRun(browser)));
 } catch (err) {
   failures++;
   console.error('  FAIL ' + (err.stack || err));

@@ -71,6 +71,10 @@ type Context struct {
 	// arranges anything further.
 	Tasks Tasks
 
+	// Forgetting is how a conversation asks for a memory to be removed. nil
+	// in a run of a task, where nobody is there to be asked.
+	Forgetting Forgetting
+
 	// Quiet, set only in a run of a task, records that the run has nothing
 	// its person needs to be told.
 	Quiet func()

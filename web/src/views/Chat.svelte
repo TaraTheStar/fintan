@@ -232,6 +232,34 @@
     await act(() => api.post(`/api/conversations/${id}/title`, { title }));
   }
 
+  // Memories the persona has asked to have forgotten. Removing one cannot
+  // be undone, so it takes the passkey as it does on the Memory page.
+  let toForget = $state([]);
+  async function loadForgetting() {
+    const out = await api.get(`/api/conversations/${id}/forgetting`);
+    toForget = out.records;
+  }
+  $effect(() => {
+    void t?.forgetting;
+    void live.busy;
+    if (!conv || ended || conv.disposable) {
+      toForget = [];
+      return;
+    }
+    loadForgetting().catch(() => {});
+  });
+  async function settleForgetting(answer) {
+    error = '';
+    try {
+      await answer();
+      await loadForgetting();
+    } catch (err) {
+      error = err.message;
+    }
+  }
+  const forgetIt = (r) => settleForgetting(() => touch('memory.remove', { persona: r.persona, id: r.id }));
+  const keepIt = (r) => settleForgetting(() => guard(() => api.del(`/api/conversations/${id}/forgetting/${r.id}`)));
+
   // What this conversation's container may reach on the network, and what
   // is waiting for an answer. It starts with nothing.
   let net = $state(null);
@@ -692,6 +720,24 @@
           {/if}
           <button class="quiet" data-testid="hosts-decline" onclick={declineHosts}>Not now</button>
         </div>
+      </div>
+    </div>
+  {/if}
+
+  {#if toForget.length}
+    <div class="context files" data-testid="forgetting">
+      <div class="inner">
+        <p>{conv ? personaName(conv.persona) : 'The persona'} asks to forget {toForget.length === 1 ? 'this' : 'these'}. It cannot be brought back.</p>
+        {#each toForget as r (r.id)}
+          <div data-testid="forget-ask">
+            <strong>{r.title}</strong> <span class="dim small">{new Date(r.createdAt).toLocaleDateString()}</span>
+            {#if r.body}<div class="body small">{r.body}</div>{/if}
+            <div class="row">
+              <button class="primary" data-testid="forget-allow" onclick={() => forgetIt(r)}>Forget with passkey</button>
+              <button class="quiet" data-testid="forget-keep" onclick={() => keepIt(r)}>Keep it</button>
+            </div>
+          </div>
+        {/each}
       </div>
     </div>
   {/if}

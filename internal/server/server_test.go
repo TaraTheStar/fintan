@@ -150,6 +150,7 @@ func newRig(t *testing.T) *rig {
 	reg := tools.NewRegistry()
 	reg.Register(tools.RememberTool{})
 	reg.Register(tools.RecallTool{})
+	reg.Register(tools.ForgetTool{})
 	reg.Register(tools.RemindTool{})
 	reg.Register(tools.ProposeTaskTool{})
 	reg.Register(tools.ReadTasksTool{})

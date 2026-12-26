@@ -415,23 +415,17 @@ type recordParams struct {
 	ID      int64  `json:"id"`
 }
 
-// listed is how far back a memory is searched for the record being removed.
-// It is what the page lists, so anything a person can point at is in reach.
-const listed = 500
-
 // findRecord returns one record of a memory, so the approval can show the
 // words that will go.
 func findRecord(b *bank.Bank, id int64) (bank.Record, error) {
-	recs, err := b.Recent(listed)
+	r, found, err := b.Get(id)
 	if err != nil {
 		return bank.Record{}, err
 	}
-	for _, r := range recs {
-		if r.ID == id {
-			return r, nil
-		}
+	if !found {
+		return bank.Record{}, errNotFound
 	}
-	return bank.Record{}, errNotFound
+	return r, nil
 }
 
 func recordText(r bank.Record) string {

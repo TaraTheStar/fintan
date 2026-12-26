@@ -371,6 +371,8 @@ input.every { width: 4.5em; }
 .context .host { flex-wrap: wrap; margin-bottom: .4rem; }
 .context .host > * { min-width: 0; }
 .context code { overflow-wrap: anywhere; }
+/* A memory a persona asks to forget, as it was written. */
+.context .body { white-space: pre-wrap; overflow-wrap: anywhere; margin: .25rem 0 .5rem; }
 /* Each directory of a container's, the folder that is open over what is in
    it. A folder's name is pressed to open it. */
 .context .folder { margin: .6rem 0; }

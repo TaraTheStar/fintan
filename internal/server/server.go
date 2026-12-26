@@ -245,6 +245,8 @@ func (s *Server) routes() {
 	m.HandleFunc("POST /api/conversations/{id}/clear", s.authed(s.handleConversationClear))
 	m.HandleFunc("POST /api/conversations/{id}/compact", s.authed(s.handleConversationCompact))
 	m.HandleFunc("POST /api/conversations/{id}/model", s.authed(s.handleConversationModel))
+	m.HandleFunc("GET /api/conversations/{id}/forgetting", s.authed(s.handleForgetting))
+	m.HandleFunc("DELETE /api/conversations/{id}/forgetting/{record}", s.authed(s.handleForgettingDecline))
 	m.HandleFunc("GET /api/conversations/{id}/network", s.authed(s.handleNetwork))
 	m.HandleFunc("POST /api/conversations/{id}/network/decline", s.authed(s.handleNetworkDecline))
 	m.HandleFunc("POST /api/conversations/{id}/network/withdraw", s.authed(s.handleNetworkWithdraw))
