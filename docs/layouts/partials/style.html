@@ -1,18 +1,19 @@
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,500;0,600;1,500&family=JetBrains+Mono:wght@400;500&display=swap');
 
-/* Suite palette: paper and gold are shared; this project's hue is 288 (between ensō and familiar).
+/* Suite palette: paper and gold are shared; the ground is the suite's lavender (270), which --h holds;
+   the accent is the lavender itself, deeper: fintan's place among the AI tools.
    Everything else follows --h, but for the dots of the dark grain. */
 :root {
-  --h: 288;
+  --h: 270;
   --bg: hsl(var(--h) 30% 9%); --bg-side: hsl(var(--h) 26% 11.5%); --code-bg: hsl(var(--h) 24% 14%); --line: hsl(var(--h) 20% 22%);
-  --fg: hsl(var(--h) 18% 90%); --fg-dim: hsl(var(--h) 12% 66%); --accent: hsl(var(--h) 50% 77%); --gold: #c9a55c;
-  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='280'><g fill='%23d6a7e2'><circle cx='24' cy='41' r='1' opacity='.22'/><circle cx='131' cy='19' r='.8' opacity='.16'/><circle cx='217' cy='70' r='1.1' opacity='.2'/><circle cx='75' cy='112' r='.7' opacity='.14'/><circle cx='183' cy='151' r='1' opacity='.18'/><circle cx='39' cy='203' r='.9' opacity='.16'/><circle cx='249' cy='222' r='.8' opacity='.2'/><circle cx='121' cy='258' r='1' opacity='.14'/></g></svg>");
+  --fg: hsl(var(--h) 18% 90%); --fg-dim: hsl(var(--h) 12% 66%); --accent: hsl(270 52% 70%); --gold: #c9a55c;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='280'><g fill='%23c4a7e2'><circle cx='24' cy='41' r='1' opacity='.22'/><circle cx='131' cy='19' r='.8' opacity='.16'/><circle cx='217' cy='70' r='1.1' opacity='.2'/><circle cx='75' cy='112' r='.7' opacity='.14'/><circle cx='183' cy='151' r='1' opacity='.18'/><circle cx='39' cy='203' r='.9' opacity='.16'/><circle cx='249' cy='222' r='.8' opacity='.2'/><circle cx='121' cy='258' r='1' opacity='.14'/></g></svg>");
 }
 @media (prefers-color-scheme: light) {
   :root {
     --bg: hsl(41 45% 95%); --bg-side: hsl(41 32% 91.5%); --code-bg: hsl(41 34% 92%); --line: hsl(41 22% 82%);
-    --fg: hsl(var(--h) 18% 13%); --fg-dim: hsl(var(--h) 8% 38%); --accent: hsl(var(--h) 42% 29%); --gold: #6f5520;
+    --fg: hsl(var(--h) 18% 13%); --fg-dim: hsl(var(--h) 8% 38%); --accent: hsl(270 44% 24%); --gold: #6f5520;
     --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='g'><feTurbulence baseFrequency='0.85' numOctaves='1' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.09 0 0 0 0 0.13 0 0 0 0 0.12 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
   }
 }

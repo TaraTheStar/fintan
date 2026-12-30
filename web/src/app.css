@@ -1,12 +1,13 @@
-/* Suite palette: paper and gold are shared; this project's hue is 288. */
+/* Suite palette: paper and gold are shared; the ground is the suite's lavender (270);
+   the accent is the lavender itself, deeper. */
 :root {
-  --bg: hsl(288 30% 9%); --bg-side: hsl(288 26% 11.5%); --bg-raised: hsl(288 24% 14%);
-  --line: hsl(288 20% 22%);
-  --fg: hsl(288 18% 90%); --fg-dim: hsl(288 12% 64%);
-  --accent: hsl(288 45% 75%); --accent-ink: hsl(288 30% 9%);
+  --bg: hsl(270 30% 9%); --bg-side: hsl(270 26% 11.5%); --bg-raised: hsl(270 24% 14%);
+  --line: hsl(270 20% 22%);
+  --fg: hsl(270 18% 90%); --fg-dim: hsl(270 12% 64%);
+  --accent: hsl(270 52% 70%); --accent-ink: hsl(270 30% 9%);
   --gold: #c9a55c;
   --ok: #9fd8b0; --warn: #e0c070; --bad: #e59a9a;
-  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='280'><g fill='%23d6a9df'><circle cx='24' cy='41' r='1' opacity='.22'/><circle cx='131' cy='19' r='.8' opacity='.16'/><circle cx='217' cy='70' r='1.1' opacity='.2'/><circle cx='75' cy='112' r='.7' opacity='.14'/><circle cx='183' cy='151' r='1' opacity='.18'/><circle cx='39' cy='203' r='.9' opacity='.16'/><circle cx='246' cy='229' r='.8' opacity='.2'/><circle cx='118' cy='254' r='1' opacity='.14'/></g></svg>");
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='280' height='280'><g fill='%23c4a7e2'><circle cx='24' cy='41' r='1' opacity='.22'/><circle cx='131' cy='19' r='.8' opacity='.16'/><circle cx='217' cy='70' r='1.1' opacity='.2'/><circle cx='75' cy='112' r='.7' opacity='.14'/><circle cx='183' cy='151' r='1' opacity='.18'/><circle cx='39' cy='203' r='.9' opacity='.16'/><circle cx='246' cy='229' r='.8' opacity='.2'/><circle cx='118' cy='254' r='1' opacity='.14'/></g></svg>");
   color-scheme: dark;
 }
 /* Light arrives with a system that asks for it, unless the person chose
@@ -15,8 +16,8 @@
   :root:not([data-theme='dark']) {
     --bg: hsl(41 45% 95%); --bg-side: hsl(41 32% 91.5%); --bg-raised: hsl(41 40% 97%);
     --line: hsl(41 22% 82%);
-    --fg: hsl(288 18% 13%); --fg-dim: hsl(288 8% 40%);
-    --accent: hsl(288 40% 29%); --accent-ink: hsl(41 45% 95%);
+    --fg: hsl(270 18% 13%); --fg-dim: hsl(270 8% 40%);
+    --accent: hsl(270 44% 24%); --accent-ink: hsl(41 45% 95%);
     --gold: #6f5520;
     --ok: #2f6b45; --warn: #7a5a12; --bad: #8c3a3a;
     --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='g'><feTurbulence baseFrequency='0.85' numOctaves='1' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.09 0 0 0 0 0.14 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
@@ -26,8 +27,8 @@
 :root[data-theme='light'] {
   --bg: hsl(41 45% 95%); --bg-side: hsl(41 32% 91.5%); --bg-raised: hsl(41 40% 97%);
   --line: hsl(41 22% 82%);
-  --fg: hsl(288 18% 13%); --fg-dim: hsl(288 8% 40%);
-  --accent: hsl(288 40% 29%); --accent-ink: hsl(41 45% 95%);
+  --fg: hsl(270 18% 13%); --fg-dim: hsl(270 8% 40%);
+  --accent: hsl(270 44% 24%); --accent-ink: hsl(41 45% 95%);
   --gold: #6f5520;
   --ok: #2f6b45; --warn: #7a5a12; --bad: #8c3a3a;
   --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='g'><feTurbulence baseFrequency='0.85' numOctaves='1' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.13 0 0 0 0 0.09 0 0 0 0 0.14 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23g)'/></svg>");
