@@ -358,6 +358,8 @@ func serve(args []string) error {
 	registry.Register(tools.ReadTasksTool{})
 	// Left out again for a conversation whose model cannot see.
 	registry.Register(tools.LookTool{})
+	// Left out again where nothing is ever condensed.
+	registry.Register(tools.RereadTool{})
 	// A run of a task gets less: it can read and remember, and cannot
 	// arrange anything that would run or arrive later.
 	runRegistry := tools.NewRegistry()
@@ -365,6 +367,7 @@ func serve(args []string) error {
 	runRegistry.Register(tools.RecallTool{})
 	runRegistry.Register(tools.CalendarTool{})
 	runRegistry.Register(tools.WebFetchTool{})
+	runRegistry.Register(tools.RereadTool{})
 	runRegistry.Register(tools.NothingToReportTool{})
 	webSearch := cfg.Search.SearXNG != ""
 	if webSearch {

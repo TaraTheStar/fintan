@@ -31,6 +31,10 @@ func slice(text string, start, size int) (part string, next int) {
 		for cut > 0 && !utf8Start(rest[cut]) {
 			cut--
 		}
+		if cut == 0 {
+			// Not text, and the next part has to start further on.
+			cut = size
+		}
 	}
 	return rest[:cut], start + cut
 }

@@ -37,6 +37,10 @@ A conversation is with one persona and stays with it. The persona can remember
 and recall, set a reminder, read a web page, and search the web if the operator
 set that up. Where the operator offers more than one model, you can choose.
 
+In a long conversation the older parts are condensed into a summary for the
+model. The page keeps every word, and the persona can look back at them when it
+needs one exactly. "Fresh start" puts what came before out of its reach.
+
 **A disposable conversation** has no tools, leaves no trace in memory, and is
 deleted when it ends.
 
@@ -79,6 +83,10 @@ A prompt a persona runs by itself, at a time you set: "every morning, look at
 this page and tell me what changed". A run can read the web, the persona's
 memory and your calendar, and can remember. It cannot arrange anything that
 happens later. A persona can propose a task; only you can make one.
+
+You are notified when a run has something to tell you, or could not do its
+work. A run that found nothing stays quiet, even if the prompt asks for a line
+saying all is well; the Tasks page lists every run and what it answered.
 
 Ask a persona to change a task it runs and it proposes the change. The Tasks
 page shows the task as it is beside what it would become, and nothing is

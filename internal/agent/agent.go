@@ -33,6 +33,7 @@ var Conduct string
 type Store interface {
 	ConversationPersona(id string) (persona string, ended bool, err error)
 	Messages(conversation string) ([]person.Message, error)
+	Said(conversation string) ([]person.Message, error)
 	AppendWithPictures(conversation string, m person.Message, pics []person.NewPicture) (person.Message, error)
 	Picture(conversation string, number int) (person.Picture, []byte, error)
 	LastMessageID(conversation string) (int64, error)
@@ -172,6 +173,7 @@ func New(o Options) (*Agent, error) {
 		pics:          map[int64][]person.Picture{},
 	}
 	a.see()
+	a.keepWords()
 	if a.store != nil {
 		stored, err := a.store.Messages(a.conversation)
 		if err != nil {

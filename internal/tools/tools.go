@@ -84,6 +84,11 @@ type Context struct {
 	// disposable, or it is a run that was not given the tool.
 	Pictures Pictures
 
+	// Earlier is what was said in this conversation and has since left its
+	// model's context. nil means nothing leaves it, or that the conversation
+	// was not given the tool.
+	Earlier Earlier
+
 	// ResultBudget is how many bytes one tool result may hold before the
 	// conversation loop cuts it. A tool that can return a part of something
 	// long sizes its parts to it. Zero means the window is not known.

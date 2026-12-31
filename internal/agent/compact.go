@@ -571,13 +571,12 @@ func (a *Agent) reclaimToolOutputs(cut int) int {
 		if name == "" {
 			name = "tool"
 		}
+		call := name
 		if arg := args[m.ToolCallID]; arg != "" {
-			m.Content = fmt.Sprintf("%s%s(%s) returned %d bytes; output cleared to reclaim context",
-				reclaimedPrefix, name, arg, len(m.Content))
-		} else {
-			m.Content = fmt.Sprintf("%s%s returned %d bytes; output cleared to reclaim context",
-				reclaimedPrefix, name, len(m.Content))
+			call = fmt.Sprintf("%s(%s)", name, arg)
 		}
+		m.Content = fmt.Sprintf("%s%s returned %d bytes; output cleared to reclaim context%s",
+			reclaimedPrefix, call, len(m.Content), a.rereadHint(name, i))
 		cleared++
 	}
 
@@ -650,7 +649,7 @@ func (a *Agent) summarise(ctx context.Context, cut, before, budget int, keep str
 	if strings.TrimSpace(text) == "" {
 		return Result{}, fmt.Errorf("summariser returned nothing")
 	}
-	summary := summaryPreamble + strings.TrimSpace(text)
+	summary := summaryPreamble + a.rereadNote() + strings.TrimSpace(text)
 
 	// **A compaction that does not shrink the context is abandoned, before it
 	// is written anywhere.**
