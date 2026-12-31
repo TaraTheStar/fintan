@@ -37,6 +37,10 @@ A conversation is with one persona and stays with it. The persona can remember
 and recall, set a reminder, read a web page, and search the web if the operator
 set that up. Where the operator offers more than one model, you can choose.
 
+In a long conversation the older parts are condensed into a summary for the
+model. The page keeps every word, and the persona can look back at them when it
+needs one exactly. "Fresh start" puts what came before out of its reach.
+
 **A disposable conversation** has no tools, leaves no trace in memory, and is
 deleted when it ends.
 

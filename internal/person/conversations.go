@@ -484,6 +484,8 @@ type Message struct {
 	Model string
 	// Pictures are those of the conversation that this message holds.
 	Pictures []Picture
+	// At is when it was written, set on read.
+	At time.Time
 }
 
 // AppendMessage persists one message and returns its row id. A finished
@@ -640,22 +642,53 @@ func (s *Store) Messages(conversation string) ([]Message, error) {
 		return nil, err
 	}
 
-	pictures, err := s.picturesOf(k, conversation, covers)
-	if err != nil {
-		return nil, err
-	}
-
 	var out []Message
 	// An empty summary is a clear: the context starts after covers and
 	// carries nothing of what came before.
 	if covers > 0 && summary != "" {
 		out = append(out, Message{Role: "system", Content: summary})
 	}
+	rest, err := s.messagesAfter(k, conversation, covers)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, rest...), nil
+}
+
+// Said returns every message of a conversation since its last clear, word for
+// word, whether or not a summary has taken its place in what the model
+// replays. A clear is its person asking for a fresh start, so nothing from
+// before one is given.
+func (s *Store) Said(conversation string) ([]Message, error) {
+	k, err := s.sealerFor(conversation)
+	if errors.Is(err, ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var cleared int64
+	if err := s.db.QueryRow(
+		`SELECT COALESCE(MAX(compaction), 0) FROM messages
+		 WHERE conversation = ? AND compaction > 0 AND content = ''`, conversation).Scan(&cleared); err != nil {
+		return nil, err
+	}
+	return s.messagesAfter(k, conversation, cleared)
+}
+
+// messagesAfter reads the ordinary messages of a conversation that come after
+// one, oldest first.
+func (s *Store) messagesAfter(k sealer, conversation string, after int64) ([]Message, error) {
+	pictures, err := s.picturesOf(k, conversation, after)
+	if err != nil {
+		return nil, err
+	}
+	var out []Message
 	rows, err := s.db.Query(
-		`SELECT id, role, content, tool_calls, tool_call_id, name
+		`SELECT id, role, content, tool_calls, tool_call_id, name, created_at
 		 FROM messages
 		 WHERE conversation = ? AND compaction = 0 AND id > ?
-		 ORDER BY id`, conversation, covers)
+		 ORDER BY id`, conversation, after)
 	if err != nil {
 		return nil, err
 	}
@@ -663,7 +696,8 @@ func (s *Store) Messages(conversation string) ([]Message, error) {
 	for rows.Next() {
 		var m Message
 		var content, toolCalls, toolCallID, name stored
-		if err := rows.Scan(&m.ID, &m.Role, &content, &toolCalls, &toolCallID, &name); err != nil {
+		var created string
+		if err := rows.Scan(&m.ID, &m.Role, &content, &toolCalls, &toolCallID, &name, &created); err != nil {
 			return nil, err
 		}
 		if m.Content, err = k.open(content, messageBound(conversation, m.ID, "content")); err != nil {
@@ -682,7 +716,7 @@ func (s *Store) Messages(conversation string) ([]Message, error) {
 		if m.Name, err = k.open(name, messageBound(conversation, m.ID, "name")); err != nil {
 			return nil, err
 		}
-		m.Pictures = pictures[m.ID]
+		m.At, m.Pictures = parseTime(created), pictures[m.ID]
 		out = append(out, m)
 	}
 	return out, rows.Err()
