@@ -312,8 +312,8 @@ func TestRealContainerUsesALoginItNeverHolds(t *testing.T) {
 		return out
 	}
 
-	// The image's own wget speaks to an HTTPS proxy in a way no tunnel
-	// answers, for any host, so curl is installed to try with.
+	// curl opens a tunnel, which the image's own wget does not, so it is
+	// installed to try with.
 	res, err := m.Run(ctx, k, nil, "apk add --no-cache curl 2>&1 | tail -3")
 	if err != nil || len(res.Refused) == 0 {
 		t.Fatalf("finding the image's mirror: %q %v", res.Output, err)

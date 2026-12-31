@@ -288,21 +288,21 @@ func plainTarget(target string) bool {
 	return strings.TrimLeft(host, "abcdefghijklmnopqrstuvwxyz0123456789-._:") == ""
 }
 
-// serve handles one proxied request. Only CONNECT is answered.
+// serve handles one proxied request: a CONNECT, or an https address the
+// container asks the broker to fetch (asked.go).
 //
-// Plain-HTTP forward proxying — the absolute-URI `GET http://host/path` form —
-// is refused, and the refusal is named rather than silent. Two reasons, and the
-// first is the security one: an allowlist written in names is only meaningful
-// if the connection is end-to-end encrypted to the name that was allowed.
-// Forwarding cleartext would put the daemon in the middle of the box's traffic
-// as a content-visible, content-modifiable hop, which is a larger claim than
-// "the box may reach this host". The second is that nothing needs it: the
-// one case where the broker does read a container's traffic is a host its
-// person gave a login for, and that is TLS on both sides (open.go).
+// An http address is refused, and the refusal is named rather than silent.
+// An allowlist written in names is only meaningful if the connection is
+// encrypted to the name that was allowed, and cleartext beyond the broker is
+// anybody's to read and change.
 func (l *Lease) serve(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodConnect {
+		if r.URL.Scheme == "https" {
+			l.serveAsked(w, r)
+			return
+		}
 		l.refuse(w, r.Host, http.StatusMethodNotAllowed,
-			"the broker tunnels CONNECT only; a plain-HTTP proxied request is refused (use https)",
+			"plain HTTP is refused; ask for an https address",
 			"method", r.Method)
 		return
 	}

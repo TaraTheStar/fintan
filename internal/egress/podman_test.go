@@ -25,8 +25,8 @@ import (
 // a real box is driven only where one exists.
 
 // boxImage is the image the test box runs from. It needs a client that speaks
-// HTTP proxy CONNECT, which rules out plain alpine (busybox wget resolves the
-// target itself rather than delegating). This one is chosen for carrying curl
+// HTTP proxy CONNECT, which rules out plain alpine (busybox wget asks the
+// proxy to fetch for it). This one is chosen for carrying curl
 // already: the box has no route, so nothing can be installed at test time.
 const boxImage = "docker.io/library/golang:1.26-bookworm"
 
@@ -128,13 +128,8 @@ func TestBoxReachesAllowedHostThroughBroker(t *testing.T) {
 	// The box: no route, no external DNS, and a proxy URL carrying no
 	// credential.
 	//
-	// curl rather than busybox wget, deliberately. This asserts the forwarder's
-	// actual claim — that the box gets *ordinary* HTTP_PROXY semantics, so unmodified
-	// tooling works — and busybox wget cannot test it: its https handling
-	// resolves the target itself instead of delegating to the proxy, so it
-	// fails with "bad address" on a network that (correctly) has no external
-	// resolver. That is a limitation of that client, not of the broker, but it
-	// does mean the box's tooling has to speak CONNECT for egress to work.
+	// curl rather than busybox wget, deliberately: this is about the tunnel,
+	// and busybox wget never asks for one.
 	proxy := "http://" + fwd + ":8080"
 	box := func(target string) (string, error) {
 		return podmanRun(t, "run", "--rm", "--network="+net_,
@@ -202,7 +197,7 @@ func TestBoxCannotBypassTheBroker(t *testing.T) {
 
 // Alpine behind the broker, on an internal network with no resolver, against
 // the real network: a package installed and a page fetched over HTTPS, a host
-// not on the list refused, and busybox wget failing as it is recorded to.
+// not on the list refused, and the same of the image's own wget.
 // It reaches Alpine's package mirror and example.com, so it runs only when
 // asked: FINTAN_TEST_PODMAN_NET=1 beside FINTAN_TEST_PODMAN=1.
 func TestAlpineInstallsAndFetchesThroughBroker(t *testing.T) {
@@ -269,6 +264,13 @@ func TestAlpineInstallsAndFetchesThroughBroker(t *testing.T) {
 	t.Logf("curl plain http: err=%v %s", err, out)
 	out, err = in("wget -q -T 10 -O /dev/null https://example.com/ 2>&1")
 	t.Logf("busybox wget: err=%v %s", err, out)
+	if err != nil {
+		t.Errorf("busybox wget did not fetch over HTTPS through the broker: %v %q", err, out)
+	}
+	out, err = in("wget -q -T 10 -O /dev/null https://example.org/ 2>&1")
+	if err == nil || !strings.Contains(out, "403") {
+		t.Errorf("busybox wget of a host not on the list: err=%v %q, want 403", err, out)
+	}
 	out, err = podmanRun(t, "exec", box, "sh", "-c", "curl -sS --max-time 5 https://example.com/ 2>&1; ip route; cat /etc/resolv.conf")
 	t.Logf("no proxy given: err=%v\n%s", err, out)
 	if !strings.Contains(logbuf.String(), "egress refused") {
