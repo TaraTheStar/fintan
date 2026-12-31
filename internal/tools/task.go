@@ -284,7 +284,7 @@ func (NothingToReportTool) Name() string { return NothingToReportToolName }
 
 func (NothingToReportTool) Description() string {
 	return "Say that this run of the task found nothing your person needs to be told, so they are not notified. " +
-		"Call it only when that is true. The run is still kept, and what you write as your answer is still there for them to read."
+		"Call it only when that is true, and then call it even if the instruction asks for a line saying all is well. The run is still kept, and what you write as your answer is still there for them to read."
 }
 
 func (NothingToReportTool) Parameters() map[string]any {

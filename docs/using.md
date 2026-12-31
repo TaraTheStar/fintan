@@ -84,6 +84,10 @@ this page and tell me what changed". A run can read the web, the persona's
 memory and your calendar, and can remember. It cannot arrange anything that
 happens later. A persona can propose a task; only you can make one.
 
+You are notified when a run has something to tell you, or could not do its
+work. A run that found nothing stays quiet, even if the prompt asks for a line
+saying all is well; the Tasks page lists every run and what it answered.
+
 Ask a persona to change a task it runs and it proposes the change. The Tasks
 page shows the task as it is beside what it would become, and nothing is
 different until you approve it. If a task is given secrets, a persona cannot
