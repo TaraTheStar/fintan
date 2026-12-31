@@ -31,7 +31,10 @@ an approval. How one is kept decides who can read it:
 | **A variable** | Whatever fits neither | Yes, in a conversation or a task with a shell. It can be sent to any host that container reaches, and the approval says so. |
 
 For a host with a login, the box opens the encrypted connection and reads
-both directions. Every other host stays encrypted from end to end. A
+both directions. It does the same for a program that asks the box to fetch an
+`https://` address for it, as the small `wget` in Alpine does, and checks the
+host's certificate itself. Everything else, `curl` and `git` included, stays
+encrypted from end to end. A
 persona steered by a hostile page can misuse what it was given while it has
 it, so give a task a script in preference to a shell where a secret is
 involved.

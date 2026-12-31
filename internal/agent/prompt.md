@@ -150,7 +150,8 @@ command needs, you write into it.
   is given.
 - Only HTTPS through the proxy the commands are told of works. Plain HTTP
   is refused, and so is anything on your person's home network. The
-  image's own `wget` cannot use that proxy; install `curl` and use it.
+  image's own `wget` works for an `https://` address, so a plain download
+  needs nothing installed.
 - A command that runs too long is stopped, with everything else running in
   the container.
 - The container is removed, with every file in it, when your person ends

@@ -32,8 +32,9 @@ import (
 //
 // Everywhere else the broker carries TLS it cannot read, and that stays the
 // rule: the list of hosts means something because a connection is encrypted
-// end to end to the name that was allowed. A host with a login is the one
-// exception, and it is its person's own choice for that host: the broker
+// end to end to the name that was allowed. A host with a login is an
+// exception (the other is asked.go), and it is its person's own choice for
+// that host: the broker
 // answers the container's TLS itself, with a certificate from an authority
 // made for this lease that only this container trusts, and makes the real
 // connection outward with the login added. The container's code can use the
@@ -271,14 +272,24 @@ func (l *Lease) reach(target string, g Login) *http.Transport {
 	if t := l.open.reaches[target]; t != nil {
 		return t
 	}
+	t := l.transport(target, g)
+	if l.open.reaches == nil {
+		l.open.reaches = map[string]*http.Transport{}
+	}
+	l.open.reaches[target] = t
+	return t
+}
+
+// transport makes what reach keeps. The zero Login adds nothing.
+func (l *Lease) transport(target string, g Login) *http.Transport {
 	host, _, _ := net.SplitHostPort(target)
 	cfg := &tls.Config{ServerName: host, RootCAs: l.roots, MinVersion: tls.VersionTLS12}
 	if g.Certificate != nil {
 		cfg.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return g.Certificate() }
 	}
-	t := &http.Transport{
+	return &http.Transport{
 		// Whatever address the request names, the connection goes to the
-		// host the login is for.
+		// host that was checked.
 		DialContext: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			c, err := l.dial(ctx, "tcp", target)
 			if err != nil {
@@ -298,11 +309,6 @@ func (l *Lease) reach(target string, g Login) *http.Transport {
 		IdleConnTimeout:       90 * time.Second,
 		Proxy:                 nil,
 	}
-	if l.open.reaches == nil {
-		l.open.reaches = map[string]*http.Transport{}
-	}
-	l.open.reaches[target] = t
-	return t
 }
 
 // trackedConn is a connection to a host with a login. The lease knows of
@@ -363,6 +369,21 @@ func (l *Lease) serveOpened(w http.ResponseWriter, target string, g Login) {
 	}
 	client.SetDeadline(time.Time{})
 
+	srv := &http.Server{Handler: l.carry(target, g, l.reach(target, g)), ReadHeaderTimeout: handshakeTimeout, MaxHeaderBytes: requestHeader, ErrorLog: nil}
+	// Serving ends when the connection is closed, by whoever closes it. A
+	// request that asks to become something else, a websocket, is handed
+	// over by the server to the proxy, which carries it both ways and closes
+	// it when either side is done. To the server that connection is finished
+	// the moment it is handed over, and ending there would close it under
+	// the proxy before a byte had crossed.
+	one := &oneConn{done: make(chan struct{})}
+	one.conn = &closing{Conn: inner, closed: one.finish}
+	_ = srv.Serve(one)
+}
+
+// carry sends the requests it is handed on to target over t, with the login
+// g added. The zero Login adds nothing.
+func (l *Lease) carry(target string, g Login, t *http.Transport) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			pr.Out.URL.Scheme, pr.Out.URL.Host = "https", target
@@ -377,7 +398,7 @@ func (l *Lease) serveOpened(w http.ResponseWriter, target string, g Login) {
 				pr.Out.Header.Set(g.Header, value)
 			}
 		},
-		Transport:     l.reach(target, g),
+		Transport:     t,
 		FlushInterval: -1,
 		ErrorLog:      nil,
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
@@ -391,10 +412,10 @@ func (l *Lease) serveOpened(w http.ResponseWriter, target string, g Login) {
 			http.Error(w, "the host could not be reached", http.StatusBadGateway)
 		},
 	}
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Asked again each time: taken back, the login is gone by the next
 		// request, and a request is never sent on without it.
-		if now, ok := l.login(target); !ok || now.Name != g.Name {
+		if now, _ := l.login(target); now.Name != g.Name {
 			http.Error(w, "the login for this host was taken back", http.StatusForbidden)
 			return
 		}
@@ -425,16 +446,6 @@ func (l *Lease) serveOpened(w http.ResponseWriter, target string, g Login) {
 		}
 		proxy.ServeHTTP(w, r)
 	})
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: handshakeTimeout, MaxHeaderBytes: requestHeader, ErrorLog: nil}
-	// Serving ends when the connection is closed, by whoever closes it. A
-	// request that asks to become something else, a websocket, is handed
-	// over by the server to the proxy, which carries it both ways and closes
-	// it when either side is done. To the server that connection is finished
-	// the moment it is handed over, and ending there would close it under
-	// the proxy before a byte had crossed.
-	one := &oneConn{done: make(chan struct{})}
-	one.conn = &closing{Conn: inner, closed: one.finish}
-	_ = srv.Serve(one)
 }
 
 // closing is a connection that says when it has been closed.
