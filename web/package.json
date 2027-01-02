@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5",
-    "@fontsource/lora": "^5",
+    "@fontsource/lora": "^6",
     "dompurify": "^3",
     "marked": "^18"
   },
